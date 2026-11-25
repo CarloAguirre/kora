@@ -41,6 +41,8 @@ import { getLinkedBlockTasks, indexTeamBlockProgress, roadmapBlockMetrics } from
 import { ProjectPhaseTasksTable } from './ProjectPhaseTasksTable';
 import { HistoricalPhaseZeroDetail } from './HistoricalPhaseZeroDetail';
 import { phaseHeaderMeta } from '../lib/phase-header-meta';
+import { canDistributePhaseHours } from '../lib/distribute-phase-hours';
+import { DistributePhaseHoursModal, type PhaseHoursAssignment } from './DistributePhaseHoursModal';
 import {
   ProjectRoadmapTaskDetail, DetailPanel, Facts, Fact, Description,
 } from './ProjectRoadmapTaskDetail';
@@ -183,6 +185,38 @@ export function ProjectModulesCard({
     task: AppliedQuotationPlanning['modules'][number]['tasks'][number];
     mode?: 'create' | 'edit' | 'duplicate';
   } | null>(null);
+  /** Fase cuyas HH el líder está repartiendo entre bloques (`null` = modal cerrado). */
+  const [distributingModuleId, setDistributingModuleId] = useState<string | null>(null);
+  const [savingDistribution, setSavingDistribution] = useState(false);
+  const distributingModule = distributingModuleId ? modulesById.get(distributingModuleId) ?? null : null;
+
+  /** Guarda bloque por bloque con el mismo endpoint de edición. Si uno falla,
+   * los anteriores quedan guardados y al reabrir solo se reparte lo que falta. */
+  const onDistributeHours = async (assignments: readonly PhaseHoursAssignment[]) => {
+    if (!distributingModuleId) return;
+    setSavingDistribution(true);
+    let saved = 0;
+    try {
+      for (const assignment of assignments) {
+        await updateSegment.mutateAsync({
+          projectId: project.id, moduleId: distributingModuleId,
+          segmentId: assignment.segmentId, input: { estimatedHours: assignment.estimatedHours },
+        });
+        saved += 1;
+      }
+      setDistributingModuleId(null);
+      toast.success('HH asignadas a ' + plural(saved, 'bloque') + '. El avance ya se mide contra el plan.');
+    } catch (error) {
+      const detail = error instanceof ApiRequestError ? error.message : 'No se pudieron asignar las HH.';
+      toast.error(saved > 0
+        ? detail + ' Se guardaron ' + plural(saved, 'bloque') + '; vuelve a abrir el reparto para completar el resto.'
+        : detail);
+      if (saved > 0) setDistributingModuleId(null);
+    } finally {
+      setSavingDistribution(false);
+    }
+  };
+
   const onCreateWorkBlock = async (input: WorkBlockFormInput) => {
     if (!planningBlock) return;
     const { closingDelivery, ...data } = input;
@@ -429,6 +463,10 @@ export function ProjectModulesCard({
         </span>
         {canManage && planningMode && (
           <>
+            {canDistributePhaseHours(module) && <Button variant="outline" size="sm"
+              className={styles.phaseAddBlock}
+              title="Revisar y asignar las HH de la fase a los bloques que no tienen HH"
+              onClick={() => setDistributingModuleId(module.id)}>Repartir HH</Button>}
             <Button variant="outline" size="sm" className={styles.phaseAddBlock}
               onClick={() => onAddPhaseBlock(module)}>+ Bloque de trabajo</Button>
             <Button variant="ghost" size="sm" className={styles.phaseDeleteButton}
@@ -899,6 +937,11 @@ export function ProjectModulesCard({
         />
       )}
       {confirmationDialog}
+      <DistributePhaseHoursModal open={Boolean(distributingModule)}
+        module={distributingModule}
+        submitting={savingDistribution}
+        onCancel={() => setDistributingModuleId(null)}
+        onConfirm={(assignments) => void onDistributeHours(assignments)} />
       <ReviewActionModal open={Boolean(reviewTarget && reviewing)}
         action={reviewTarget?.action ?? 'approve'}
         title={reviewTarget?.action === 'reject' ? 'Devolver tarea' : 'Aprobar tarea'}

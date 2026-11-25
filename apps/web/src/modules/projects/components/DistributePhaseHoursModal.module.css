@@ -1,0 +1,33 @@
+.body { display: grid; gap: 14px; min-width: 0; }
+.intro { margin: 0; color: #4b5870; font-size: 13px; line-height: 1.55; }
+
+.summary {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0;
+  padding: 10px 14px; border: 1px solid #e3e8f1; border-radius: 10px; background: #f8fafc;
+}
+.summary div { display: grid; gap: 2px; }
+.summary dt { color: #78859a; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.summary dd { margin: 0; color: #17243a; font-size: 15px; font-weight: 700; }
+
+.table { width: 100%; border-collapse: collapse; font-size: 13px; color: #26344d; }
+.table th {
+  padding: 6px 8px; border-bottom: 1px solid #e3e8f1; text-align: left;
+  color: #78859a; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em;
+}
+.table td { padding: 6px 8px; border-bottom: 1px solid #eef1f6; vertical-align: middle; }
+.table tfoot td { border-bottom: 0; padding-top: 10px; font-weight: 600; }
+.numeric { text-align: right; white-space: nowrap; }
+.table td:nth-child(2) { white-space: nowrap; }
+.hoursColumn { width: 130px; text-align: right; }
+.blockName { display: block; font-weight: 600; color: #17243a; }
+.teamName { display: block; color: #78859a; font-size: 12px; }
+
+.notice {
+  margin: 0; padding: 9px 11px; border-radius: 8px; background: #fff4c4;
+  color: #8a4a09; font-size: 12px; line-height: 1.5;
+}
+
+@media (max-width: 540px) {
+  .table th:nth-child(3), .table td:nth-child(3) { display: none; }
+  .hoursColumn { width: 100px; }
+}
