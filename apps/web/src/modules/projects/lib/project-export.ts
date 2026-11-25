@@ -3,7 +3,6 @@ import type { ProjectSummary, SupportProjectUsage } from '@kora/contracts';
 import {
   PROJECT_KIND_LABELS,
   PROJECT_PHASE_LABELS,
-  PROJECT_PRIORITY_LABELS,
   PROJECT_STATUS_LABELS,
   SUPPORT_PLAN_TYPE_LABELS,
   projectKindOf,
@@ -23,7 +22,6 @@ const formatDate = (value: string | null) => (value ? new Date(`${value}T00:00:0
 const NOT_APPLICABLE = 'No aplica';
 
 const DEVELOPMENT_COLUMNS: readonly ExportColumn[] = [
-  { label: 'Prioridad', getValue: (p) => (p.priority ? PROJECT_PRIORITY_LABELS[p.priority] : '-') },
   { label: 'Nombre', getValue: (p) => p.name },
   { label: 'Cliente', getValue: (p) => p.client?.companyName ?? '-' },
   { label: 'Líder', getValue: (p) => p.leader?.fullName ?? '-' },
