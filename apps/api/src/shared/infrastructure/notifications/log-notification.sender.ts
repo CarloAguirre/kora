@@ -118,7 +118,9 @@ export class LogNotificationSender implements NotificationSender {
     this.logger.info('[notificación] Resumen de soportes por cobrar', {
       to: notification.recipientEmail,
       month: notification.monthLabel,
-      items: notification.items.map((item) => `${item.clientName} · ${item.contractType} · ${item.usedHours}h`),
+      items: notification.items.map(
+        (item) => `${item.clientName} · ${item.contractType} · ${item.status} · ${item.amount} ${item.currency} · ${item.usedHours}h`,
+      ),
     });
   }
 

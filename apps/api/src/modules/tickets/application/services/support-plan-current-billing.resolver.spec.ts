@@ -32,7 +32,7 @@ describe('SupportPlanCurrentBillingResolver', () => {
   it('queda por facturar con el monto calculado en vivo cuando aún no hay factura del período', async () => {
     const resolver = buildResolver({ amountUf: 15, hoursBilled: 12.5, periodKey: '2026-09', monthlyPeriodId: null });
 
-    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'to_invoice', amountUf: 15, pendingAmountUf: 0 });
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'to_invoice', amountUf: 15, pendingAmountUf: 0, hoursBilled: 12.5 });
   });
 
   it('muestra el monto CONGELADO de la factura del período, no el recalculado', async () => {

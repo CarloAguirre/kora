@@ -12,6 +12,11 @@ export interface CurrentBillingStatus {
   readonly amountUf: number;
   /** Saldo por facturar — solo > 0 en "facturado parcial". */
   readonly pendingAmountUf: number;
+  /**
+   * Solo "por facturar" calculado en vivo: las HH que el monto cobra por hora
+   * (`SupportBillingCalculation.hoursBilled`). Ausente en el resto de los estados.
+   */
+  readonly hoursBilled?: number | null;
 }
 
 /**
@@ -40,7 +45,14 @@ export class SupportPlanCurrentBillingResolver {
     }
 
     const existing = await this.invoices.listByPlanAndPeriod(plan.id, calculation.periodKey);
-    return statusFromInvoices(existing) ?? { billingStatus: 'to_invoice', amountUf: calculation.amountUf, pendingAmountUf: 0 };
+    return (
+      statusFromInvoices(existing) ?? {
+        billingStatus: 'to_invoice',
+        amountUf: calculation.amountUf,
+        pendingAmountUf: 0,
+        hoursBilled: calculation.hoursBilled,
+      }
+    );
   }
 }
 

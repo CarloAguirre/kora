@@ -4,6 +4,11 @@ import { RecordingNotificationSender } from '../../../../test/fakes';
 import type { HourEntryFilters, HourEntryRepository } from '../../../hours/domain/repositories/hour-entry.repository';
 import type { TicketClientReader } from '../../../tickets/application/ports/ticket-client-reader.port';
 import type { TicketProjectReader } from '../../../tickets/application/ports/ticket-project-reader.port';
+import type {
+  CurrentBillingStatus,
+  SupportPlanCurrentBillingResolver,
+} from '../../../tickets/application/services/support-plan-current-billing.resolver';
+import type { SupportInvoiceRecord, SupportInvoiceRepository } from '../../../tickets/domain/repositories/support-invoice.repository';
 import type { SupportPlanRecord, SupportPlanRepository } from '../../../tickets/domain/repositories/support-plan.repository';
 import type { HourReminderReader, ReminderRecipient } from '../ports/hour-reminder-reader.port';
 import { SendSupportBillingDigestUseCase } from './send-support-billing-digest.use-case';
@@ -61,7 +66,43 @@ interface HourEntryFixture {
   readonly status: 'approved' | 'pending';
 }
 
-function setup(input: { plans: SupportPlanRecord[]; hours?: HourEntryFixture[]; holidays?: string[]; admins?: string[] }) {
+/**
+ * Lo que devolvería el panel de Facturación por contrato. Sin dato: mensual y
+ * bolsa quedan por facturar con su cuota (HH × valor); "a demanda", sin monto.
+ */
+function defaultBilling(plan: SupportPlanRecord): CurrentBillingStatus {
+  if (plan.planType === 'on_demand') return { billingStatus: null, amountUf: 0, pendingAmountUf: 0 };
+  return { billingStatus: 'to_invoice', amountUf: plan.contractedHours * plan.planValueUf, pendingAmountUf: 0, hoursBilled: null };
+}
+
+function invoice(planId: string, overrides: Partial<SupportInvoiceRecord> = {}): SupportInvoiceRecord {
+  return {
+    id: `inv-${planId}`,
+    planId,
+    periodKey: '2026-09',
+    amountUf: 10,
+    currency: 'UF',
+    hoursBilled: null,
+    position: 1,
+    targetAmountUf: null,
+    folio: '123',
+    invoicedAt: new Date('2026-09-01T00:00:00Z'),
+    dueAt: null,
+    paidAt: null,
+    attachmentName: null,
+    monthlyPeriodId: null,
+    ...overrides,
+  } as SupportInvoiceRecord;
+}
+
+function setup(input: {
+  plans: SupportPlanRecord[];
+  hours?: HourEntryFixture[];
+  holidays?: string[];
+  admins?: string[];
+  billing?: Record<string, CurrentBillingStatus>;
+  invoices?: SupportInvoiceRecord[];
+}) {
   const hours = input.hours ?? [];
   const inRange = (entry: HourEntryFixture, projectIds: readonly string[], from: Date, to: Date) =>
     projectIds.includes(entry.projectId) &&
@@ -91,18 +132,36 @@ function setup(input: { plans: SupportPlanRecord[]; hours?: HourEntryFixture[]; 
     },
   } as unknown as HourEntryRepository;
 
+  const invoices = {
+    listByPlanAndPeriod: async (planId: string, periodKey: string) =>
+      (input.invoices ?? []).filter((item) => item.planId === planId && item.periodKey === periodKey),
+  } as unknown as SupportInvoiceRepository;
+  const currentBilling = {
+    resolve: async (plan: SupportPlanRecord) => input.billing?.[plan.id] ?? defaultBilling(plan),
+  } as unknown as SupportPlanCurrentBillingResolver;
+
   const sender = new RecordingNotificationSender();
   return {
     sender,
-    useCase: new SendSupportBillingDigestUseCase(reader, plans, clients, projects, hourEntries, sender, silentLogger),
+    useCase: new SendSupportBillingDigestUseCase(
+      reader,
+      plans,
+      clients,
+      projects,
+      hourEntries,
+      invoices,
+      currentBilling,
+      sender,
+      silentLogger,
+    ),
   };
 }
 
 describe('SendSupportBillingDigestUseCase', () => {
-  it('envía a cada admin/PMO cliente, tipo de contrato y HH aprobadas del mes', async () => {
+  it('envía a cada admin/PMO el monto del panel de Facturación, con su desglose y las HH del mes como contexto', async () => {
     const { sender, useCase } = setup({
       plans: [
-        plan({ id: 'p1', clientId: 'amicar', surplusPolicy: 'accumulate' }),
+        plan({ id: 'p1', clientId: 'amicar', surplusPolicy: 'accumulate', extraHourValueUf: 1.5 }),
         plan({ id: 'p2', clientId: 'asys', surplusPolicy: 'expire' }),
         plan({ id: 'p3', clientId: 'cemin', planType: 'bundle', surplusPolicy: null }),
         plan({ id: 'p4', clientId: 'cbt', planType: 'on_demand', surplusPolicy: null }),
@@ -114,41 +173,139 @@ describe('SendSupportBillingDigestUseCase', () => {
         { projectId: 'proj-p1', date: '2026-10-29', hours: 1, status: 'pending' },
         { projectId: 'proj-p3', date: '2026-10-10', hours: 4, status: 'approved' },
       ],
+      billing: {
+        // Cuota 50 + 2 HH extra × 1,5.
+        p1: { billingStatus: 'to_invoice', amountUf: 53, pendingAmountUf: 0, hoursBilled: 2 },
+        p2: { billingStatus: 'invoiced', amountUf: 50, pendingAmountUf: 0 },
+        // Bolsa ya facturada y sin excedente nuevo.
+        p3: { billingStatus: null, amountUf: 0, pendingAmountUf: 0 },
+      },
     });
 
     const result = (await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: true })).unwrap();
 
-    expect(result).toMatchObject({ month: '2026-10', skippedNotLastBusinessDay: false, plans: 3, recipients: 2, sent: 2 });
+    expect(result).toMatchObject({ month: '2026-10', skippedNotLastBusinessDay: false, plans: 4, recipients: 2, sent: 2 });
     const digest = sender.supportBillingDigests[0]!;
     expect(digest.monthLabel).toBe('octubre de 2026');
-    // El "a demanda" sin HH no aparece; el mensual sin HH sí (su cuota se cobra igual).
-    expect(digest.items.map((i) => [i.clientName, i.contractType, i.usedHours, i.pendingHours])).toEqual([
-      ['Cliente amicar', 'Mensual · acumulado', 5.5, 1],
-      ['Cliente asys', 'Mensual · con vencimiento', 0, 0],
-      ['Cliente cemin', 'Bolsa', 4, 0],
+    expect(digest.cutoffDate).toBe('2026-10-30');
+    // Por facturar primero, luego lo facturado y al final lo que no cobra. El "a demanda" sin nada
+    // también va (el Excel lista todos los contratos vigentes; el cuerpo del correo lo omite).
+    expect(
+      digest.items.map((i) => [i.clientName, i.contractType, i.status, i.amount, i.baseAmount, i.billedHours, i.hourRate, i.usedHours, i.pendingHours]),
+    ).toEqual([
+      ['Cliente amicar', 'Mensual · acumulado', 'to_invoice', 53, 50, 2, 1.5, 5.5, 1],
+      ['Cliente asys', 'Mensual · con vencimiento', 'invoiced', 50, 0, 0, 1, 0, 0],
+      ['Cliente cbt', 'A demanda', 'no_charge', 0, 0, 0, 5, 0, 0],
+      ['Cliente cemin', 'Bolsa', 'no_charge', 0, 0, 0, 1, 4, 0],
     ]);
+    expect(digest.items[0]).toMatchObject({ planPath: 'p1', currency: 'UF', planType: 'monthly', planValue: 5, contractedHours: 10 });
   });
 
-  it('incluye un "a demanda" con HH aprobadas o por aprobar en el mes', async () => {
+  it('omite los "a demanda" sin valor hora: nunca tienen nada que cobrar', async () => {
     const { sender, useCase } = setup({
       plans: [
-        plan({ id: 'p1', clientId: 'cristal', planType: 'on_demand', surplusPolicy: null }),
+        plan({ id: 'p1', clientId: 'kabeli', planType: 'on_demand', surplusPolicy: null, planValueUf: 0 }),
+        plan({ id: 'p2', clientId: 'kdm', planValueUf: 0 }),
+      ],
+      hours: [{ projectId: 'proj-p1', date: '2026-10-05', hours: 2, status: 'approved' }],
+    });
+
+    const result = (await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false })).unwrap();
+
+    // El mensual sin valor sí queda: hay que confirmar cuánto se le cobra.
+    expect(result.plans).toBe(1);
+    expect(sender.supportBillingDigests[0]!.items.map((i) => i.clientName)).toEqual(['Cliente kdm']);
+  });
+
+  it('en bolsa informa las HH consumidas desde el inicio del contrato', async () => {
+    const { sender, useCase } = setup({
+      plans: [plan({ id: 'p1', clientId: 'cemin', planType: 'bundle', surplusPolicy: null, startDate: new Date('2026-08-01T00:00:00Z') })],
+      hours: [
+        { projectId: 'proj-p1', date: '2026-07-20', hours: 5, status: 'approved' },
+        { projectId: 'proj-p1', date: '2026-08-10', hours: 6, status: 'approved' },
+        { projectId: 'proj-p1', date: '2026-10-10', hours: 4, status: 'approved' },
+      ],
+    });
+
+    await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false });
+
+    expect(sender.supportBillingDigests[0]!.items[0]).toMatchObject({ consumedHours: 10, usedHours: 4 });
+  });
+
+  it('un "a demanda" cobra sus HH al valor hora, aunque sean de meses anteriores', async () => {
+    const { sender, useCase } = setup({
+      plans: [
+        plan({ id: 'p1', clientId: 'cristal', planType: 'on_demand', surplusPolicy: null, planValueUf: 1.2 }),
         plan({ id: 'p2', clientId: 'gmc', planType: 'on_demand', surplusPolicy: null }),
         plan({ id: 'p3', clientId: 'denham', planType: 'on_demand', surplusPolicy: null }),
       ],
       hours: [
         { projectId: 'proj-p1', date: '2026-10-05', hours: 3, status: 'approved' },
         { projectId: 'proj-p2', date: '2026-10-06', hours: 2, status: 'pending' },
-        // HH de un mes anterior no hacen aparecer al contrato.
         { projectId: 'proj-p3', date: '2026-09-15', hours: 4, status: 'approved' },
+      ],
+      billing: { p1: { billingStatus: 'to_invoice', amountUf: 6, pendingAmountUf: 0, hoursBilled: 5 } },
+    });
+
+    await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false });
+
+    // Cristal cobra también HH de meses anteriores sin facturar (5 > 3 del mes): manda el panel, no el mes.
+    expect(
+      sender.supportBillingDigests[0]!.items.map((i) => [i.clientName, i.status, i.amount, i.baseAmount, i.billedHours, i.hourRate, i.pendingHours]),
+    ).toEqual([
+      ['Cliente cristal', 'to_invoice', 6, 0, 5, 1.2, 0],
+      ['Cliente denham', 'no_charge', 0, 0, 0, 5, 0],
+      ['Cliente gmc', 'no_charge', 0, 0, 0, 5, 2],
+    ]);
+  });
+
+  it('el saldo de una facturación parcial cuenta como por facturar', async () => {
+    const { sender, useCase } = setup({
+      plans: [plan({ id: 'p1', clientId: 'amicar' })],
+      billing: { p1: { billingStatus: 'partially_invoiced', amountUf: 50, pendingAmountUf: 20 } },
+    });
+
+    await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false });
+
+    expect(sender.supportBillingDigests[0]!.items[0]).toMatchObject({ status: 'partially_invoiced', amount: 20 });
+  });
+
+  it('ordena por moneda y de mayor a menor monto', async () => {
+    const { sender, useCase } = setup({
+      plans: [
+        plan({ id: 'p1', clientId: 'a-chico', planValueUf: 1 }),
+        plan({ id: 'p2', clientId: 'b-clp', currency: 'CLP', planValueUf: 100_000 }),
+        plan({ id: 'p3', clientId: 'c-grande', planValueUf: 9 }),
       ],
     });
 
     await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false });
 
-    expect(sender.supportBillingDigests[0]!.items.map((i) => [i.clientName, i.usedHours, i.pendingHours])).toEqual([
-      ['Cliente cristal', 3, 0],
-      ['Cliente gmc', 0, 2],
+    expect(sender.supportBillingDigests[0]!.items.map((i) => [i.clientName, i.currency, i.amount])).toEqual([
+      ['Cliente c-grande', 'UF', 90],
+      ['Cliente a-chico', 'UF', 10],
+      ['Cliente b-clp', 'CLP', 1_000_000],
+    ]);
+  });
+
+  it('informa los folios de las facturas del mes cuando el contrato ya está facturado', async () => {
+    const { sender, useCase } = setup({
+      plans: [plan({ id: 'p1', clientId: 'amicar' }), plan({ id: 'p2', clientId: 'prisa' })],
+      billing: { p1: { billingStatus: 'invoiced', amountUf: 50, pendingAmountUf: 0 } },
+      invoices: [
+        invoice('p1', { id: 'oct', periodKey: '2026-10', folio: '1519' }),
+        invoice('p1', { id: 'sep', periodKey: '2026-09', folio: '1400' }),
+        // Por facturar: aunque tenga facturas del mes, no se informan folios.
+        invoice('p2', { id: 'p2-oct', periodKey: '2026-10', folio: '1531' }),
+      ],
+    });
+
+    await useCase.execute({ today: '2026-10-30', dryRun: false, onlyOnLastBusinessDay: false });
+
+    const items = sender.supportBillingDigests[0]!.items;
+    expect(items.map((i) => [i.clientName, i.invoiceFolios])).toEqual([
+      ['Cliente prisa', []],
+      ['Cliente amicar', ['1519']],
     ]);
   });
 

@@ -31,6 +31,7 @@ import {
   renderUserInvitation,
   type RenderedEmail,
 } from './email-templates';
+import { buildSupportBillingWorkbook } from './support-billing-workbook';
 
 /** La parte del SDK que se usa: permite probar el adaptador sin red. */
 export type ResendEmailsClient = Pick<Resend['emails'], 'send'>;
@@ -123,11 +124,13 @@ export class ResendNotificationSender implements NotificationSender {
     );
   }
 
-  sendSupportBillingDigest(notification: SupportBillingDigestNotification): Promise<void> {
+  async sendSupportBillingDigest(notification: SupportBillingDigestNotification): Promise<void> {
+    const workbook = await buildSupportBillingWorkbook(notification);
     return this.deliver(
       'support_billing_digest',
       notification.recipientEmail,
       renderSupportBillingDigest(notification, this.settings.webAppUrl),
+      [workbook],
     );
   }
 
@@ -144,7 +147,12 @@ export class ResendNotificationSender implements NotificationSender {
       renderProjectTaskStatus(notification, this.settings.webAppUrl));
   }
 
-  private async deliver(kind: string, to: string, email: RenderedEmail): Promise<void> {
+  private async deliver(
+    kind: string,
+    to: string,
+    email: RenderedEmail,
+    attachments: ReadonlyArray<{ filename: string; content: Buffer }> = [],
+  ): Promise<void> {
     const redirectTo = this.settings.redirectTo;
     const recipient = redirectTo ?? to;
     const subject = redirectTo ? `[para ${to}] ${email.subject}` : email.subject;
@@ -155,6 +163,7 @@ export class ResendNotificationSender implements NotificationSender {
       subject,
       html: email.html,
       text: email.text,
+      ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
       // Etiquetas visibles en el panel de Resend: separan los envíos de v2 de los de v1.
       tags: [
         { name: 'app', value: 'kora2' },

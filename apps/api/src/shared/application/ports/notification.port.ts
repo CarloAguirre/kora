@@ -96,23 +96,63 @@ export interface PendingHoursDigestNotification {
   readonly items: readonly PendingHoursDigestItem[];
 }
 
+/**
+ * Dónde cae un contrato en el resumen del mes, según el panel de Facturación:
+ * - `to_invoice`: hay monto por facturar en el período en curso.
+ * - `partially_invoiced`: se facturó una parte; queda saldo.
+ * - `invoiced`: el período ya está facturado completo.
+ * - `no_charge`: nada que facturar este mes (bolsa sin excedente, sin período vigente…).
+ */
+export type SupportBillingDigestStatus = 'to_invoice' | 'partially_invoiced' | 'invoiced' | 'no_charge';
+
 export interface SupportBillingDigestItem {
+  /** Slug (o id) del contrato: arma el enlace a su ficha. */
+  readonly planPath: string;
   readonly clientName: string;
   readonly planName: string;
+  readonly planType: 'monthly' | 'bundle' | 'on_demand';
   /** Ya redactado: "Mensual · acumulado", "Mensual · con vencimiento", "Bolsa", "A demanda". */
   readonly contractType: string;
-  /** HH aprobadas del contrato en el mes que termina. */
+  /** Moneda de todos los montos del contrato. */
+  readonly currency: 'UF' | 'CLP' | 'USD';
+  readonly status: SupportBillingDigestStatus;
+  /**
+   * El mismo monto que muestra el panel de Facturación: por facturar (`to_invoice`),
+   * saldo pendiente (`partially_invoiced`), total facturado (`invoiced`) o 0.
+   */
+  readonly amount: number;
+  /** Solo `to_invoice` en mensual/bolsa: la parte del monto que es cuota o bolsa (el resto es excedente). */
+  readonly baseAmount: number;
+  /** Solo `to_invoice`: HH que se cobran por hora — excedente en mensual/bolsa, todas en "a demanda". */
+  readonly billedHours: number;
+  /** Valor de cada una de `billedHours`: hora extra en mensual/bolsa, valor hora en "a demanda". */
+  readonly hourRate: number;
+  /** Valor hora del contrato tal como está cargado — 0 delata un contrato sin valor configurado. */
+  readonly planValue: number;
+  /** HH vendidas: por mes en mensual, la bolsa completa en bolsa, 0 en "a demanda". */
+  readonly contractedHours: number;
+  /** Solo bolsa: HH aprobadas desde el inicio del contrato hasta el cierre del mes. */
+  readonly consumedHours: number;
+  /** HH aprobadas del contrato en el mes que termina — contexto, no siempre es lo que se cobra. */
   readonly usedHours: number;
-  /** HH del mes aún por aprobar — no entran en `usedHours` ni en el cobro hasta que se aprueben. */
+  /** HH del mes aún por aprobar — no entran en el monto hasta que se aprueben. */
   readonly pendingHours: number;
+  /** Folios de las facturas del mes ya registradas (facturado o facturado parcial). */
+  readonly invoiceFolios: readonly string[];
 }
 
-/** Resumen de fin de mes (último día hábil) a admin/PMO: los contratos de soporte activos que hay que cobrar. */
+/**
+ * Resumen de fin de mes (último día hábil) a admin/PMO: los contratos de
+ * soporte vigentes y lo que hay que cobrar, con el detalle en un Excel adjunto.
+ */
 export interface SupportBillingDigestNotification {
   readonly recipientEmail: string;
   readonly recipientFirstName: string;
   /** "octubre de 2026". */
   readonly monthLabel: string;
+  /** Día del corte (`YYYY-MM-DD`): hasta aquí llegan las HH y los montos. */
+  readonly cutoffDate: string;
+  /** Todos los contratos vigentes en el mes, también los "a demanda" sin movimiento (van solo al Excel). */
   readonly items: readonly SupportBillingDigestItem[];
 }
 

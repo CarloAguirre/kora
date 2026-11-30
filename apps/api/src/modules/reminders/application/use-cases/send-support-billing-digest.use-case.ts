@@ -5,6 +5,7 @@ import {
   NOTIFICATION_SENDER,
   type NotificationSender,
   type SupportBillingDigestItem,
+  type SupportBillingDigestStatus,
 } from '../../../../shared/application/ports/notification.port';
 import type { UseCase } from '../../../../shared/application/use-case';
 import { HOUR_ENTRY_REPOSITORY, type HourEntryRepository } from '../../../hours/domain/repositories/hour-entry.repository';
@@ -12,6 +13,14 @@ import { TICKET_CLIENT_READER, type TicketClientReader } from '../../../tickets/
 import { TICKET_PROJECT_READER, type TicketProjectReader } from '../../../tickets/application/ports/ticket-project-reader.port';
 import { resolveSupportPlanHourProjectIds } from '../../../tickets/application/services/support-plan-linked-projects';
 import { resolveSupportPlanName } from '../../../tickets/application/services/support-plan-naming';
+import {
+  SupportPlanCurrentBillingResolver,
+  type CurrentBillingStatus,
+} from '../../../tickets/application/services/support-plan-current-billing.resolver';
+import {
+  SUPPORT_INVOICE_REPOSITORY,
+  type SupportInvoiceRepository,
+} from '../../../tickets/domain/repositories/support-invoice.repository';
 import {
   SUPPORT_PLAN_REPOSITORY,
   type SupportPlanRecord,
@@ -49,21 +58,28 @@ export interface SendSupportBillingDigestResult {
 const MONTH_LABEL = new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
- * Resumen de fin de mes a admin/PMO con los contratos de soporte activos que
- * hay que cobrar: cliente, tipo de contrato y HH usadas en el mes.
+ * Resumen de fin de mes a admin/PMO con lo que hay que facturar de los
+ * contratos de soporte activos: monto por contrato, de dónde sale (cuota,
+ * bolsa, excedente, HH a demanda) y el total por moneda.
  *
- * Sale el último día hábil (lun-vie sin feriados) y no el 1° del mes
- * siguiente: el panel de Facturación solo calcula en vivo el período en curso
- * (ver `SupportBillingRowBuilder`), así que el aviso tiene que llegar mientras
- * el mes que se cobra sigue abierto.
+ * El monto es exactamente el del panel de Facturación
+ * (`SupportPlanCurrentBillingResolver`): calculado en vivo si el período aún
+ * no tiene factura, o el congelado de sus facturas si ya la tiene. Por eso
+ * sale el último día hábil (lun-vie sin feriados) y no el 1° del mes
+ * siguiente: el panel solo calcula en vivo el período en curso (ver
+ * `SupportBillingRowBuilder`), así que el aviso tiene que llegar mientras el
+ * mes que se cobra sigue abierto.
  *
- * Las HH son las aprobadas del mes en los proyectos cuyas horas consume el
- * contrato (`resolveSupportPlanHourProjectIds`, el mismo criterio que el cobro)
- * desde el inicio del contrato si empezó a mitad de mes. Las pendientes se
- * informan aparte: todavía no se cobran.
+ * Las HH del mes (aprobadas y por aprobar) van como contexto: son las de los
+ * proyectos cuyas horas consume el contrato (`resolveSupportPlanHourProjectIds`,
+ * el mismo criterio que el cobro) desde el inicio del contrato si empezó a
+ * mitad de mes. Las por aprobar no entran en el monto hasta que se aprueben.
  *
- * Se omiten los contratos que terminaron antes del mes y los "a demanda" sin
- * HH en el mes (ni aprobadas ni por aprobar): no tienen nada que cobrar.
+ * Van todos los contratos vigentes en el mes que se cobran: el Excel adjunto
+ * los lista todos, y el cuerpo del correo deja fuera los "a demanda" sin
+ * movimiento (ver `renderSupportBillingDigest`). Se omiten los que terminaron
+ * antes del mes y los "a demanda" sin valor hora (p. ej. el soporte interno de
+ * Kabeli): nunca tienen nada que cobrar.
  */
 @Injectable()
 export class SendSupportBillingDigestUseCase
@@ -75,6 +91,8 @@ export class SendSupportBillingDigestUseCase
     @Inject(TICKET_CLIENT_READER) private readonly clients: TicketClientReader,
     @Inject(TICKET_PROJECT_READER) private readonly projects: TicketProjectReader,
     @Inject(HOUR_ENTRY_REPOSITORY) private readonly hourEntries: HourEntryRepository,
+    @Inject(SUPPORT_INVOICE_REPOSITORY) private readonly invoices: SupportInvoiceRepository,
+    private readonly currentBilling: SupportPlanCurrentBillingResolver,
     @Inject(NOTIFICATION_SENDER) private readonly notifications: NotificationSender,
     @Inject(LOGGER) private readonly logger: Logger,
   ) {}
@@ -91,18 +109,21 @@ export class SendSupportBillingDigestUseCase
     }
 
     // Vigentes en el mes: un contrato con fin anterior al mes puede seguir en estado "activo" si nadie lo cerró.
+    // Un "a demanda" sin valor hora cobra 0 siempre (soporte interno): no es un contrato por cobrar.
     const records = (await this.plans.listAllActive()).filter(
-      (plan) => toIsoDate(plan.startDate) <= monthEnd && (!plan.endDate || toIsoDate(plan.endDate) >= monthStart),
+      (plan) =>
+        toIsoDate(plan.startDate) <= monthEnd &&
+        (!plan.endDate || toIsoDate(plan.endDate) >= monthStart) &&
+        !(plan.planType === 'on_demand' && plan.planValueUf === 0),
     );
     const clientNames = await this.clients.findCompanyNames(records.map((plan) => plan.clientId));
+    // Mediodía UTC cae en el mismo día en Chile: el período y los vencimientos se evalúan sobre `today`.
+    const now = new Date(`${today}T12:00:00Z`);
     const items: SupportBillingDigestItem[] = [];
     for (const plan of records) {
-      const item = await this.toItem(plan, clientNames.get(plan.clientId) ?? '', monthStart, monthEnd);
-      // "A demanda" solo cobra HH usadas: sin horas en el mes (ni por aprobar) no hay nada que cobrar.
-      if (plan.planType === 'on_demand' && item.usedHours === 0 && item.pendingHours === 0) continue;
-      items.push(item);
+      items.push(await this.toItem(plan, clientNames.get(plan.clientId) ?? '', monthStart, monthEnd, now));
     }
-    items.sort((a, b) => a.clientName.localeCompare(b.clientName, 'es') || a.planName.localeCompare(b.planName, 'es'));
+    items.sort(compareItems);
 
     const onlyEmail = command.onlyEmail?.trim().toLowerCase();
     const recipients = (await this.reader.findActiveAdminTierUsers()).filter(
@@ -121,6 +142,7 @@ export class SendSupportBillingDigestUseCase
           recipientEmail: recipient.email,
           recipientFirstName: recipient.firstName,
           monthLabel,
+          cutoffDate: today,
           items,
         });
         sent += 1;
@@ -148,6 +170,7 @@ export class SendSupportBillingDigestUseCase
     clientName: string,
     monthStart: string,
     monthEnd: string,
+    now: Date,
   ): Promise<SupportBillingDigestItem> {
     const projectIds = await resolveSupportPlanHourProjectIds(this.plans, plan);
     const planStart = toIsoDate(plan.startDate);
@@ -155,24 +178,69 @@ export class SendSupportBillingDigestUseCase
     const dateFrom = new Date(`${planStart > monthStart ? planStart : monthStart}T00:00:00Z`);
     const dateTo = new Date(`${planEnd < monthEnd ? planEnd : monthEnd}T00:00:00Z`);
 
-    const [usedHours, pending] =
-      projectIds.length === 0
-        ? [0, { hours: 0 }]
-        : await Promise.all([
-            this.hourEntries.sumApprovedHoursForProjects(projectIds, dateFrom, dateTo),
-            this.hourEntries.summarize({ projectIds, status: 'pending', dateFrom, dateTo }),
-          ]);
+    const noProjects = projectIds.length === 0;
+    const [usedHours, pending, consumedHours, current, invoices] = await Promise.all([
+      noProjects ? 0 : this.hourEntries.sumApprovedHoursForProjects(projectIds, dateFrom, dateTo),
+      noProjects ? { hours: 0 } : this.hourEntries.summarize({ projectIds, status: 'pending', dateFrom, dateTo }),
+      // Consumo de la bolsa: desde el inicio del contrato, igual que el cobro del excedente.
+      noProjects || plan.planType !== 'bundle' ? 0 : this.hourEntries.sumApprovedHoursForProjects(projectIds, plan.startDate, dateTo),
+      this.currentBilling.resolve(plan, projectIds, now),
+      this.invoices.listByPlanAndPeriod(plan.id, monthStart.slice(0, 7)),
+    ]);
 
     // Contratos legados sin `name`: mismo resorte que el panel de Facturación.
     const linkedProjects = plan.name ? [] : await this.projects.findManyByIds(projectIds);
     return {
+      planPath: plan.slug || plan.id,
       clientName,
       planName: resolveSupportPlanName(plan.name, plan.scope, linkedProjects.map((project) => project.name), clientName),
+      planType: plan.planType,
       contractType: contractTypeLabel(plan),
+      currency: plan.currency,
+      ...billingOf(plan, current),
+      planValue: plan.planValueUf,
+      contractedHours: plan.contractedHours,
+      consumedHours: round2(consumedHours),
       usedHours: round2(usedHours),
       pendingHours: round2(pending.hours),
+      invoiceFolios: current.billingStatus === 'to_invoice' ? [] : invoices.map((invoice) => invoice.folio),
     };
   }
+}
+
+type BillingFields = Pick<SupportBillingDigestItem, 'status' | 'amount' | 'baseAmount' | 'billedHours' | 'hourRate'>;
+
+/**
+ * Traduce el estado del panel a lo que muestra el correo. En "por facturar"
+ * desarma el monto: lo que se cobra por hora (`hoursBilled` × valor) y el
+ * resto, que en mensual/bolsa es la cuota o la bolsa.
+ */
+function billingOf(plan: SupportPlanRecord, current: CurrentBillingStatus): BillingFields {
+  const hourRate = plan.planType === 'on_demand' ? plan.planValueUf : plan.extraHourValueUf;
+  const breakdown = { baseAmount: 0, billedHours: 0, hourRate };
+  if (current.billingStatus === 'invoiced') return { status: 'invoiced', amount: current.amountUf, ...breakdown };
+  if (current.billingStatus === 'partially_invoiced') {
+    return { status: 'partially_invoiced', amount: current.pendingAmountUf, ...breakdown };
+  }
+  if (current.billingStatus !== 'to_invoice' || current.amountUf <= 0) return { status: 'no_charge', amount: 0, ...breakdown };
+
+  const billedHours = current.hoursBilled ?? 0;
+  const baseAmount = plan.planType === 'on_demand' ? 0 : round2(Math.max(0, current.amountUf - billedHours * hourRate));
+  return { status: 'to_invoice', amount: current.amountUf, baseAmount, billedHours, hourRate };
+}
+
+const STATUS_ORDER: Record<SupportBillingDigestStatus, number> = { to_invoice: 0, partially_invoiced: 0, invoiced: 1, no_charge: 2 };
+const CURRENCY_ORDER: Record<SupportBillingDigestItem['currency'], number> = { UF: 0, CLP: 1, USD: 2 };
+
+/** Primero lo que hay que facturar; dentro de cada moneda, de mayor a menor monto; a igualdad, por cliente. */
+function compareItems(a: SupportBillingDigestItem, b: SupportBillingDigestItem): number {
+  return (
+    STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+    CURRENCY_ORDER[a.currency] - CURRENCY_ORDER[b.currency] ||
+    b.amount - a.amount ||
+    a.clientName.localeCompare(b.clientName, 'es') ||
+    a.planName.localeCompare(b.planName, 'es')
+  );
 }
 
 function contractTypeLabel(plan: SupportPlanRecord): string {

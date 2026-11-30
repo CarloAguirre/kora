@@ -305,7 +305,7 @@ export function renderProjectAutoActivated(
 }
 
 /** Mismo formato que `formatMoney` del front: UF con 2 decimales, CLP/USD con separador de miles chileno. */
-function formatMoney(value: number, currency: ProjectPaymentMilestoneReadyNotification['currency']): string {
+export function formatMoney(value: number, currency: ProjectPaymentMilestoneReadyNotification['currency']): string {
   if (currency === 'UF') return `${value.toFixed(2)} UF`;
   return `${value.toLocaleString('es-CL', { maximumFractionDigits: 2 })} ${currency}`;
 }
@@ -407,7 +407,7 @@ function formatShortDate(isoDate: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function formatHours(hours: number): string {
+export function formatHours(hours: number): string {
   return `${hours.toLocaleString('es-CL', { maximumFractionDigits: 2 })}h`;
 }
 
@@ -539,23 +539,108 @@ export function renderPendingHoursDigest(input: PendingHoursDigestNotification, 
 
 // ─────────────────────────── Facturación de soporte ───────────────────────────
 
-export function renderSupportBillingDigest(input: SupportBillingDigestNotification, webAppUrl: string): RenderedEmail {
-  const total = input.items.length;
-  const totalHours = input.items.reduce((sum, item) => sum + item.usedHours, 0);
-  const items = input.items;
+const WARNING = '#b45309';
+type DigestCurrency = SupportBillingDigestItem['currency'];
+const DIGEST_CURRENCIES: readonly DigestCurrency[] = ['UF', 'CLP', 'USD'];
 
-  const subject = `Kora: soportes por cobrar de ${input.monthLabel}`;
+/** Lo que falta facturar, sumado por moneda — nunca se mezclan UF, CLP y USD en una cifra. */
+function digestTotals(items: readonly SupportBillingDigestItem[]): Array<{ currency: DigestCurrency; amount: number }> {
+  return DIGEST_CURRENCIES.map((currency) => ({
+    currency,
+    amount:
+      Math.round(items.filter((item) => item.currency === currency).reduce((sum, item) => sum + item.amount, 0) * 100) / 100,
+  })).filter((total) => total.amount > 0);
+}
+
+/** De dónde sale el monto: "Cuota 36,00 UF + 3h extra × 1,50 UF", "14h × 1,20 UF", "Saldo de una facturación parcial". */
+export function digestBreakdown(item: SupportBillingDigestItem): string | null {
+  if (item.status === 'partially_invoiced') return 'Saldo de una facturación parcial';
+  if (item.status !== 'to_invoice') return null;
+  const perHour = (label: string) => `${formatHours(item.billedHours)}${label} × ${formatMoney(item.hourRate, item.currency)}`;
+  if (item.planType === 'on_demand') return `${perHour('')} aprobadas sin facturar`;
+  const base = item.baseAmount > 0 ? `${item.planType === 'bundle' ? 'Bolsa' : 'Cuota'} ${formatMoney(item.baseAmount, item.currency)}` : null;
+  // HH extra sin valor (hora extra en 0) no suman al monto: mostrarlas haría creer que se cobran.
+  const extra = item.billedHours > 0 && item.hourRate > 0 ? perHour(' extra') : null;
+  return [base, extra].filter(Boolean).join(' + ') || null;
+}
+
+/** Lo que conviene revisar antes de facturar: HH por aprobar (con su monto estimado en "a demanda"). */
+function digestWarnings(item: SupportBillingDigestItem): string[] {
+  if (item.pendingHours <= 0) return [];
+  const estimate = item.planType === 'on_demand' ? ` (≈ ${formatMoney(item.pendingHours * item.hourRate, item.currency)} más)` : '';
+  return [`${formatHours(item.pendingHours)} por aprobar${estimate}`];
+}
+
+/** "A demanda" sin monto ni HH en el mes: va solo al Excel, en el correo sería ruido. */
+export function isIdleSupportBillingItem(item: SupportBillingDigestItem): boolean {
+  return item.planType === 'on_demand' && item.status === 'no_charge' && item.usedHours === 0 && item.pendingHours === 0;
+}
+
+function digestSectionTitle(text: string): string {
+  return `<strong style="color:${NAVY}; font-size:14px;">${escapeHtml(text)}</strong>`;
+}
+
+/** Totales destacados arriba del correo — una fila por moneda. */
+function digestTotalsTable(totals: ReadonlyArray<{ currency: DigestCurrency; amount: number }>): string {
+  const rows = totals
+    .map(
+      (total) =>
+        `<tr><td style="padding:10px 16px; font-size:14px; color:${MUTED};">Total por facturar${totals.length > 1 ? ` en ${total.currency}` : ''}</td>` +
+        `<td style="padding:10px 16px; font-size:22px; font-weight:700; color:${NAVY}; text-align:right; white-space:nowrap;">${escapeHtml(formatMoney(total.amount, total.currency))}</td></tr>`,
+    )
+    .join('');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 16px; background-color:#f8fafc; border:1px solid ${BORDER}; border-radius:8px; border-collapse:separate; font-family:${FONT};">${rows}</table>`;
+}
+
+export function renderSupportBillingDigest(input: SupportBillingDigestNotification, webAppUrl: string): RenderedEmail {
+  const toInvoice = input.items.filter((item) => item.status === 'to_invoice' || item.status === 'partially_invoiced');
+  const invoiced = input.items.filter((item) => item.status === 'invoiced');
+  const noCharge = input.items.filter((item) => item.status === 'no_charge' && !isIdleSupportBillingItem(item));
+  const totals = digestTotals(toInvoice);
+  const totalsLabel = totals.map((total) => formatMoney(total.amount, total.currency)).join(' + ');
+
+  const subject =
+    totals.length > 0
+      ? `Kora: ${totalsLabel} por facturar en soporte — ${input.monthLabel}`
+      : `Kora: soporte de ${input.monthLabel}, nada pendiente por facturar`;
   const url = `${webAppUrl}/facturacion`;
+  const planUrl = (item: SupportBillingDigestItem) => `${webAppUrl}/soporte/${encodeURIComponent(item.planPath)}`;
+  const count = toInvoice.length;
   const intro =
-    total > 0
-      ? `Termina ${input.monthLabel}. Estos son los ${total} ${plural(total, 'contrato de soporte activo', 'contratos de soporte activos')} por cobrar, con las HH aprobadas en el mes (${formatHours(totalHours)} en total):`
-      : `Termina ${input.monthLabel} y no hay contratos de soporte activos por cobrar.`;
-  const pendingNote = (item: SupportBillingDigestItem) =>
-    item.pendingHours > 0 ? `${formatHours(item.pendingHours)} por aprobar` : null;
-  const hasPending = items.some((item) => item.pendingHours > 0);
+    count > 0
+      ? `Termina ${input.monthLabel}. Hay ${count} ${plural(count, 'contrato de soporte', 'contratos de soporte')} por facturar, con los mismos montos del panel de Facturación:`
+      : `Termina ${input.monthLabel} y no quedan contratos de soporte por facturar.`;
+  const attachmentNote = 'El detalle de todos los contratos va en el Excel adjunto.';
+  const hasPending = toInvoice.some((item) => item.pendingHours > 0);
   const pendingFooter = hasPending
-    ? 'Las HH por aprobar no se cobran hasta que se aprueben: revísalas antes de emitir la factura.'
+    ? 'Las HH por aprobar no están incluidas en el monto hasta que se aprueben: revísalas antes de emitir la factura.'
     : null;
+
+  const subLines = (item: SupportBillingDigestItem, withBreakdown: boolean) => {
+    const context = item.usedHours > 0 ? `${formatHours(item.usedHours)} aprobadas en el mes` : null;
+    const lines = [escapeHtml(`${item.planName} · ${item.contractType}`)];
+    const detail = [withBreakdown ? digestBreakdown(item) : null, context].filter(Boolean).join(' · ');
+    if (detail) lines.push(escapeHtml(detail));
+    const warnings = digestWarnings(item);
+    if (warnings.length > 0) lines.push(`<span style="color:${WARNING};">⚠ ${escapeHtml(warnings.join(' · '))}</span>`);
+    return lines.join('<br>');
+  };
+  const row = (item: SupportBillingDigestItem, withBreakdown: boolean) => ({
+    main: `<a href="${escapeHtml(planUrl(item))}" style="color:${NAVY}; text-decoration:none;">${escapeHtml(item.clientName)}</a>`,
+    sub: subLines(item, withBreakdown),
+    value: escapeHtml(formatMoney(item.amount, item.currency)),
+  });
+  const noChargeLine = noCharge.map((item) => `${item.clientName} (${item.contractType})`).join(' · ');
+
+  const textItem = (item: SupportBillingDigestItem, withBreakdown: boolean) => {
+    const detail = [
+      `${item.planName} · ${item.contractType}`,
+      withBreakdown ? digestBreakdown(item) : null,
+      item.usedHours > 0 ? `${formatHours(item.usedHours)} aprobadas en el mes` : null,
+      ...digestWarnings(item).map((warning) => `⚠ ${warning}`),
+    ].filter(Boolean);
+    return `  - ${item.clientName}: ${formatMoney(item.amount, item.currency)} (${detail.join(' · ')})`;
+  };
 
   return {
     subject,
@@ -565,18 +650,17 @@ export function renderSupportBillingDigest(input: SupportBillingDigestNotificati
       firstName: input.recipientFirstName,
       paragraphs: [
         escapeHtml(intro),
-        ...(total > 0
-          ? [
-              listTable(
-                items.map((item) => ({
-                  main: escapeHtml(item.clientName),
-                  sub: escapeHtml([item.planName, item.contractType, pendingNote(item)].filter(Boolean).join(' · ')),
-                  value: escapeHtml(formatHours(item.usedHours)),
-                })),
-              ),
-            ]
+        ...(count > 0
+          ? [digestTotalsTable(totals), digestSectionTitle(`Por facturar (${count})`), listTable(toInvoice.map((item) => row(item, true)))]
           : []),
         ...(pendingFooter ? [escapeHtml(pendingFooter)] : []),
+        ...(invoiced.length > 0
+          ? [digestSectionTitle(`Ya facturado este mes (${invoiced.length})`), listTable(invoiced.map((item) => row(item, false)))]
+          : []),
+        ...(noCharge.length > 0
+          ? [`${digestSectionTitle(`Sin cobro este mes (${noCharge.length})`)}<br>${escapeHtml(noChargeLine)}`]
+          : []),
+        escapeHtml(attachmentNote),
       ],
       action: { label: 'Ir a Facturación', url },
       footer: AUTOMATIC_FOOTER,
@@ -585,13 +669,22 @@ export function renderSupportBillingDigest(input: SupportBillingDigestNotificati
       input.recipientFirstName,
       [
         intro,
-        '',
-        ...items.map((item) => {
-          const pending = pendingNote(item);
-          return `  - ${item.clientName} · ${item.planName} · ${item.contractType}: ${formatHours(item.usedHours)}${pending ? ` (${pending})` : ''}`;
-        }),
+        ...(count > 0
+          ? [
+              '',
+              ...totals.map((total) => `Total por facturar: ${formatMoney(total.amount, total.currency)}`),
+              '',
+              `POR FACTURAR (${count})`,
+              ...toInvoice.map((item) => textItem(item, true)),
+            ]
+          : []),
         ...(pendingFooter ? ['', pendingFooter] : []),
+        ...(invoiced.length > 0
+          ? ['', `YA FACTURADO ESTE MES (${invoiced.length})`, ...invoiced.map((item) => textItem(item, false))]
+          : []),
+        ...(noCharge.length > 0 ? ['', `SIN COBRO ESTE MES (${noCharge.length})`, `  ${noChargeLine}`] : []),
         '',
+        attachmentNote,
         `Ir a Facturación: ${url}`,
       ],
       AUTOMATIC_FOOTER,
