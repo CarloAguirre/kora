@@ -32,6 +32,7 @@ function plan(overrides: Partial<SupportPlanRecord> & Pick<SupportPlanRecord, 'i
     endDate: null,
     contractedHours: 10,
     planValueUf: 5,
+    bundleValueUf: null,
     extraHourValueUf: 1,
     currency: 'UF',
     name: `Soporte ${overrides.clientId}`,

@@ -128,6 +128,7 @@ export class CreateSupportPlanUseCase implements UseCase<CreateSupportPlanComman
       endDate,
       contractedHours: data.contractedHours,
       planValueUf: data.planValueUf,
+      bundleValueUf: data.bundleValueUf,
       extraHourValueUf: data.extraHourValueUf,
       currency: data.currency,
       name,

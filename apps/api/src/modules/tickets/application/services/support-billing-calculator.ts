@@ -79,7 +79,7 @@ export class SupportBillingCalculator {
     const alreadyBilled = await this.invoices.sumHoursBilledForPlan(plan.id);
     const newOverage = Math.max(0, totalOverage - alreadyBilled);
     const bundleAlreadyBilled = (await this.invoices.listForPlan(plan.id)).length > 0;
-    const bundleAmount = bundleAlreadyBilled ? 0 : plan.contractedHours * plan.planValueUf;
+    const bundleAmount = bundleAlreadyBilled ? 0 : bundleTotal(plan);
 
     const amountUf = round2(bundleAmount + newOverage * plan.extraHourValueUf);
     if (amountUf <= 0) return null;
@@ -210,6 +210,16 @@ export function monthlyPeriodCharge(
     amountUf: round2(period.contractedHours * plan.planValueUf + overage * plan.extraHourValueUf),
     hoursBilled: overage > 0 ? overage : null,
   };
+}
+
+/**
+ * Lo que se cobra por la bolsa misma: su valor total. HH × valor hora solo
+ * para bolsas sin total guardado (cargadas por el ETL) — con el valor hora
+ * redondeado a 2 decimales, ese producto no reconstruye un total como
+ * "192 HH por 154 UF".
+ */
+export function bundleTotal(plan: Pick<SupportPlanRecord, 'bundleValueUf' | 'contractedHours' | 'planValueUf'>): number {
+  return plan.bundleValueUf ?? round2(plan.contractedHours * plan.planValueUf);
 }
 
 function toUtcDate(date: Date): Date {

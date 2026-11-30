@@ -554,6 +554,12 @@ describe('EditProjectDialog', () => {
     const bundleHours = screen.getByLabelText('Cantidad de HH de la bolsa');
     await user.clear(bundleHours);
     await user.type(bundleHours, '40');
+    // En bolsa se pide el total, no el valor hora (se factura el total).
+    expect(screen.queryByLabelText('Valor de la hora')).not.toBeInTheDocument();
+    const bundleValue = screen.getByLabelText('Valor total de la bolsa');
+    await user.clear(bundleValue);
+    await user.type(bundleValue, '32.5');
+    expect(screen.getByText(/Valor hora resultante: .* \/ 40 HH = /)).toBeInTheDocument();
     fireEvent.submit(document.getElementById('edit-project-form') as HTMLFormElement);
 
     await waitFor(() =>
@@ -562,6 +568,7 @@ describe('EditProjectDialog', () => {
         surplusPolicy: null,
         contractedHours: 40,
         planValueUf: 0.6,
+        bundleValueUf: 32.5,
         extraHourValueUf: 1.1,
         currency: 'UF',
       }),

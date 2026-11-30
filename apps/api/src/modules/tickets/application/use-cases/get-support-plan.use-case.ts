@@ -16,6 +16,7 @@ import { resolveSupportPlanName } from '../services/support-plan-naming';
 import { SupportPlanSummaryBuilder } from '../services/support-plan-summary-builder';
 import type { UseCase } from '../../../../shared/application/use-case';
 import { listPendingPeriods, paymentStatusOf } from '../services/support-invoice-payment-status';
+import { bundleTotal } from '../services/support-billing-calculator';
 
 export interface GetSupportPlanQuery {
   readonly planId: string;
@@ -79,6 +80,7 @@ export class GetSupportPlanUseCase implements UseCase<GetSupportPlanQuery, Suppo
       contractedHours: record.contractedHours,
       usedHours: summary.usedHours,
       planValueUf: record.planValueUf,
+      bundleValueUf: record.planType === 'bundle' ? bundleTotal(record) : null,
       currency: record.currency,
       currentBillingStatus: current.billingStatus,
       currentAmountUf: current.amountUf,

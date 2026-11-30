@@ -64,6 +64,7 @@ export class UpdateSupportPlanUseCase implements UseCase<UpdateSupportPlanComman
         ...(data.endDate !== undefined ? { endDate: data.endDate ? new Date(data.endDate) : null } : {}),
         ...(data.contractedHours !== undefined ? { contractedHours: data.contractedHours } : {}),
         ...(data.planValueUf !== undefined ? { planValueUf: data.planValueUf } : {}),
+        ...(data.bundleValueUf != null ? { bundleValueUf: data.bundleValueUf } : {}),
         ...(data.extraHourValueUf !== undefined ? { extraHourValueUf: data.extraHourValueUf } : {}),
         ...(data.currency !== undefined ? { currency: data.currency } : {}),
         ...(data.name !== undefined ? { name: data.name } : {}),

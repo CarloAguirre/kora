@@ -96,6 +96,7 @@ function plan(overrides: Partial<SupportPlanRecord> = {}): SupportPlanRecord {
     endDate: null,
     contractedHours: 10,
     planValueUf: 8,
+    bundleValueUf: null,
     extraHourValueUf: 1.1,
     currency: 'UF',
     name: null,

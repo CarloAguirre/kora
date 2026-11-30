@@ -63,6 +63,7 @@ function basePlan(overrides: Partial<SupportPlanRecord> = {}): SupportPlanRecord
     endDate: null,
     contractedHours: 0,
     planValueUf: 0.35,
+    bundleValueUf: null,
     extraHourValueUf: 0.45,
     currency: 'UF',
     name: null,
@@ -117,6 +118,16 @@ describe('SupportBillingCalculator — bundle', () => {
     const calculator = buildCalculator(0, [], 0);
     const result = await calculator.calculate(basePlan({ planType: 'bundle', contractedHours: 300, planValueUf: 0.35 }), ['p1'], TODAY);
     expect(result).toEqual({ amountUf: 105, hoursBilled: null, periodKey: '2026-09', monthlyPeriodId: null });
+  });
+
+  it('con valor total guardado cobra ese total, no HH × valor hora redondeado (192 HH por 154 UF)', async () => {
+    const calculator = buildCalculator(124.1, [], 0);
+    const result = await calculator.calculate(
+      basePlan({ planType: 'bundle', contractedHours: 192, planValueUf: 0.8, bundleValueUf: 154, extraHourValueUf: 0.9 }),
+      ['p1'],
+      TODAY,
+    );
+    expect(result).toEqual({ amountUf: 154, hoursBilled: null, periodKey: '2026-09', monthlyPeriodId: null });
   });
 
   it('no vuelve a cobrar la bolsa si ya tiene una factura y el uso no supera las horas contratadas', async () => {

@@ -118,6 +118,7 @@ export class CreateSupportProjectUseCase implements UseCase<CreateSupportProject
       endDate: data.estimatedDeliveryDate ? new Date(data.estimatedDeliveryDate) : null,
       contractedHours: data.supportHours,
       planValueUf: data.supportPlanValueUf ?? 0,
+      bundleValueUf: data.supportBundleValueUf,
       extraHourValueUf: data.supportExtraHourValueUf ?? 0,
       currency: data.supportCurrency,
       name: data.name,

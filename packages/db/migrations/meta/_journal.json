@@ -505,6 +505,13 @@
       "when": 1794600000000,
       "tag": "0071_support_invoice_partial_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1794700000000,
+      "tag": "0072_support_plan_bundle_value",
+      "breakpoints": true
     }
   ]
 }

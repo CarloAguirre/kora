@@ -17,6 +17,7 @@ export interface SupportPlanRow {
   endDate: Date | null;
   contractedHours: string;
   planValueUf: string;
+  bundleValueUf: string | null;
   extraHourValueUf: string;
   currency: string;
   name: string | null;
@@ -50,6 +51,7 @@ export function toRecord(row: SupportPlanRow): SupportPlanRecord {
     endDate: row.endDate,
     contractedHours: Number(row.contractedHours),
     planValueUf: Number(row.planValueUf),
+    bundleValueUf: row.bundleValueUf !== null ? Number(row.bundleValueUf) : null,
     extraHourValueUf: Number(row.extraHourValueUf),
     currency: row.currency as SupportPlanCurrency,
     name: row.name,
@@ -85,6 +87,7 @@ export function toDomain(row: SupportPlanRow): SupportPlan {
     endDate: row.endDate,
     contractedHours: Number(row.contractedHours),
     planValueUf: Number(row.planValueUf),
+    bundleValueUf: row.bundleValueUf !== null ? Number(row.bundleValueUf) : null,
     extraHourValueUf: Number(row.extraHourValueUf),
     currency: row.currency as SupportPlanCurrency,
     name: row.name,
@@ -120,6 +123,7 @@ export function toPersistence(plan: SupportPlan) {
     endDate: snapshot.endDate,
     contractedHours: String(snapshot.contractedHours),
     planValueUf: String(snapshot.planValueUf),
+    bundleValueUf: snapshot.bundleValueUf !== null ? String(snapshot.bundleValueUf) : null,
     extraHourValueUf: String(snapshot.extraHourValueUf),
     currency: snapshot.currency,
     name: snapshot.name,

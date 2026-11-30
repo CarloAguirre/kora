@@ -18,6 +18,8 @@ export interface SupportPlanProps {
   /** El nombre de estos dos campos quedó heredado de cuando solo existía UF — la moneda real la da `currency`. */
   planValueUf: number;
   extraHourValueUf: number;
+  /** Solo bolsa: valor total de la bolsa (lo que se factura); `planValueUf` se deriva de él. `null` fuera de bolsa. */
+  bundleValueUf: number | null;
   currency: SupportPlanCurrency;
   name: string | null;
   leaderUserId: string | null;
@@ -49,6 +51,8 @@ export interface CreateSupportPlanProps {
   readonly endDate?: Date | null;
   readonly contractedHours: number;
   readonly planValueUf: number;
+  /** Solo bolsa — ver `SupportPlan.applyBundleValue`. */
+  readonly bundleValueUf?: number | null;
   readonly extraHourValueUf: number;
   readonly currency?: SupportPlanCurrency;
   readonly name?: string | null;
@@ -75,6 +79,7 @@ export type UpdatableSupportPlanFields = Partial<
     | 'endDate'
     | 'contractedHours'
     | 'planValueUf'
+    | 'bundleValueUf'
     | 'extraHourValueUf'
     | 'currency'
     | 'name'
@@ -131,6 +136,7 @@ export class SupportPlan extends AggregateRoot<string> {
       endDate,
       contractedHours: props.contractedHours,
       planValueUf: props.planValueUf,
+      bundleValueUf: null,
       extraHourValueUf: props.extraHourValueUf,
       currency: props.currency ?? 'UF',
       name: props.name?.trim() || null,
@@ -149,6 +155,7 @@ export class SupportPlan extends AggregateRoot<string> {
       createdAt: props.now,
       updatedAt: props.now,
     });
+    plan.applyBundleValue(props.bundleValueUf ?? null, true);
 
     plan.addDomainEvent(createDomainEvent('support_plan.created', props.id, { clientId: props.clientId, scope: props.scope }, props.now));
     return ok(plan);
@@ -208,6 +215,10 @@ export class SupportPlan extends AggregateRoot<string> {
     return this.props.extraHourValueUf;
   }
 
+  get bundleValueUf(): number | null {
+    return this.props.bundleValueUf;
+  }
+
   get currency(): SupportPlanCurrency {
     return this.props.currency;
   }
@@ -228,9 +239,36 @@ export class SupportPlan extends AggregateRoot<string> {
     if (patch.contractLink !== undefined) patch.contractLink = patch.contractLink?.trim() || null;
     if (patch.additionalLinks !== undefined) patch.additionalLinks = patch.additionalLinks?.trim() || null;
 
-    assignDefined(this.props, patch);
+    const { bundleValueUf: requestedBundleValue, ...rest } = patch;
+    assignDefined(this.props, rest);
+    this.applyBundleValue(requestedBundleValue ?? null, patch.planValueUf !== undefined);
     this.touch(now);
     return ok(undefined);
+  }
+
+  /**
+   * Una bolsa se vende como "N HH por un total" — ese total es lo que se
+   * factura y manda: el valor hora se deriva de él (total / HH, redondeado a
+   * los 2 decimales de la columna) solo para mostrarlo. No al revés: con 2
+   * decimales, HH × valor hora casi nunca reconstruye el total (192 HH por
+   * 154 UF = 0,8021 UF/h; con 0,80 la bolsa daría 153,60).
+   *
+   * El total sale, en orden: del que se pide; de HH × valor hora si se pidió
+   * un valor hora (o el contrato aún no tiene total — recién pasado a bolsa);
+   * si no, se conserva (p. ej. solo cambiaron las HH: el total vendido sigue
+   * igual y lo que cambia es el valor hora). Fuera de bolsa no hay total.
+   */
+  private applyBundleValue(requestedTotal: number | null, hourValueGiven: boolean): void {
+    const props = this.props;
+    if (props.planType !== 'bundle') {
+      props.bundleValueUf = null;
+      return;
+    }
+    const total =
+      requestedTotal ??
+      (hourValueGiven || props.bundleValueUf === null ? props.contractedHours * props.planValueUf : props.bundleValueUf);
+    props.bundleValueUf = round2(total);
+    if (props.contractedHours > 0) props.planValueUf = round2(props.bundleValueUf / props.contractedHours);
   }
 
   close(closedAt: Date, closeReason: string, now: Date): Result<void, SupportPlanAlreadyClosedError> {
@@ -251,4 +289,8 @@ export class SupportPlan extends AggregateRoot<string> {
   toSnapshot(): SupportPlanProps & { id: string } {
     return { id: this.id, ...this.props };
   }
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
 }

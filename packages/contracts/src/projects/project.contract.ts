@@ -1027,6 +1027,8 @@ export const createProjectSchema = z
     primaryContactId: uuidSchema.nullish(),
     supportSurplusPolicy: z.enum(['accumulate', 'expire']).optional(),
     supportPlanValueUf: z.coerce.number().min(0).optional(),
+    /** Solo bolsa: valor total de la bolsa — mismo campo que `CreateSupportPlanInput.bundleValueUf`. */
+    supportBundleValueUf: z.coerce.number().min(0).optional(),
     supportExtraHourValueUf: z.coerce.number().min(0).optional(),
     /** Moneda del contrato — gobierna los dos valores de arriba pese al sufijo heredado. Mismo enum duplicado que `supportPlanType` y por el mismo motivo (evitar el ciclo con `tickets/support-plan.contract.ts`). */
     supportCurrency: z.enum(['UF', 'CLP', 'USD']).optional(),

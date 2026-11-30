@@ -11,6 +11,7 @@ import { SupportPlanCurrentBillingResolver } from '../services/support-plan-curr
 import { resolveSupportPlanName } from '../services/support-plan-naming';
 import { SupportPlanSummaryBuilder } from '../services/support-plan-summary-builder';
 import type { UseCase } from '../../../../shared/application/use-case';
+import { bundleTotal } from '../services/support-billing-calculator';
 
 export interface ListSupportPlansForClientQuery {
   readonly clientId: string;
@@ -71,6 +72,7 @@ export class ListSupportPlansForClientUseCase
       contractedHours: record.contractedHours,
       usedHours: summary.usedHours,
       planValueUf: record.planValueUf,
+      bundleValueUf: record.planType === 'bundle' ? bundleTotal(record) : null,
       currency: record.currency,
       currentBillingStatus: current.billingStatus,
       currentAmountUf: current.amountUf,

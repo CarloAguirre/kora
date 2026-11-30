@@ -192,7 +192,10 @@ export const supportPlanListItemSchema = z.object({
   dueDayOfMonth: z.number().int().nullable(),
   contractedHours: z.number(),
   usedHours: z.number(),
+  /** En bolsa es derivado (`bundleValueUf` / HH, redondeado) — solo para mostrar. */
   planValueUf: z.number(),
+  /** Solo bolsa: el valor total de la bolsa, lo que se factura. `null` en mensual y a demanda. */
+  bundleValueUf: z.number().nullable(),
   currency: supportPlanCurrencySchema,
   /** Estado de facturación del período EN CURSO — no de todo el historial. `null` si el monto a facturar hoy es 0. */
   currentBillingStatus: z.enum(['to_invoice', 'partially_invoiced', 'invoiced']).nullable(),
@@ -259,6 +262,11 @@ export const createSupportPlanSchema = z.object({
   surplusPolicy: supportSurplusPolicySchema.nullish(),
   contractedHours: z.coerce.number().min(0).default(0),
   planValueUf: z.coerce.number().min(0).default(0),
+  /**
+   * Solo bolsa: el valor TOTAL de la bolsa. Si viene, manda sobre `planValueUf`
+   * (que se deriva de él); si no, el total sale de HH × `planValueUf`.
+   */
+  bundleValueUf: z.coerce.number().min(0).nullish(),
   extraHourValueUf: z.coerce.number().min(0).default(0),
   currency: supportPlanCurrencySchema.default('UF'),
   /** Solo relevante si `planType='monthly'` y `surplusPolicy='expire'`; si se omite se autosugiere del día de `startDate`. */

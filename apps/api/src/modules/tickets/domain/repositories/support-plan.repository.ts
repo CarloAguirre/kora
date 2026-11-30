@@ -16,6 +16,8 @@ export interface SupportPlanRecord {
   readonly contractedHours: number;
   /** Valor del plan y de la hora extra — v1: `valor_plan_uf`/`valor_hh_extra_uf`. En la moneda de `currency`, pese al sufijo heredado. */
   readonly planValueUf: number;
+  /** Solo bolsa: valor total de la bolsa — lo que se factura (`planValueUf` es derivado). `null` fuera de bolsa y en bolsas aún sin total (ETL). */
+  readonly bundleValueUf: number | null;
   readonly extraHourValueUf: number;
   readonly currency: 'UF' | 'CLP' | 'USD';
   readonly name: string | null;

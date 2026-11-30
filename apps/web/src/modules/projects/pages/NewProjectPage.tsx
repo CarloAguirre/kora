@@ -344,6 +344,7 @@ export function NewProjectPage() {
   const supportSurplusPolicy = watch('supportSurplusPolicy') as SupportSurplusPolicy | undefined;
   const supportCurrency = (watch('supportCurrency') as SupportPlanCurrency | undefined) ?? 'UF';
   const supportPlanValueUf = watch('supportPlanValueUf');
+  const supportBundleValueUf = watch('supportBundleValueUf');
   const supportExtraHourValueUf = watch('supportExtraHourValueUf');
   const supportDueDayOfMonth = watch('supportDueDayOfMonth');
   const supportHours = watch('supportHours');
@@ -381,6 +382,12 @@ export function NewProjectPage() {
   const isSupport = type === 'support';
   const isSupportMonthly = isSupport && supportPlanType === 'monthly';
   const isSupportBundleOrMonthly = isSupport && (supportPlanType === 'bundle' || supportPlanType === 'monthly');
+  const isSupportBundle = isSupport && supportPlanType === 'bundle';
+  // La bolsa se vende por su total ("192 HH por 154 UF") y se factura ese total; el valor hora solo se deriva para mostrarlo.
+  const bundleHourValue =
+    isSupportBundle && Number(supportBundleValueUf) > 0 && Number(supportHours) > 0
+      ? Math.round((Number(supportBundleValueUf) / Number(supportHours)) * 100) / 100
+      : null;
   const showSupportDueDay = isSupportMonthly && supportSurplusPolicy === 'expire';
   /** Con 1+ proyecto terminado marcado, esto deja de ser "un proyecto de soporte nuevo" y pasa a
    *  ser "un contrato que consolida proyectos ya hechos" — mismo criterio que tenía el asistente
@@ -720,6 +727,7 @@ export function NewProjectPage() {
             surplusPolicy: values.supportSurplusPolicy,
             contractedHours: values.supportHours ?? 0,
             planValueUf: values.supportPlanValueUf ?? 0,
+            bundleValueUf: values.supportPlanType === 'bundle' ? (values.supportBundleValueUf ?? 0) : undefined,
             extraHourValueUf: values.supportExtraHourValueUf ?? 0,
             currency: values.supportCurrency ?? 'UF',
             dueDayOfMonth: values.supportDueDayOfMonth,
@@ -1653,15 +1661,29 @@ export function NewProjectPage() {
                   </div>
                 )}
                 <div className={styles.row}>
-                  <MoneyField
-                    label="Valor de la hora"
-                    currency={supportCurrency}
-                    onCurrencyChange={(value) => setValue('supportCurrency', value as SupportPlanCurrency)}
-                    currencyOptions={SUPPORT_CURRENCY_OPTIONS}
-                    step="0.01"
-                    min={0}
-                    {...register('supportPlanValueUf')}
-                  />
+                  {isSupportBundle ? (
+                    <MoneyField
+                      key="supportBundleValueUf"
+                      label="Valor total de la bolsa"
+                      currency={supportCurrency}
+                      onCurrencyChange={(value) => setValue('supportCurrency', value as SupportPlanCurrency)}
+                      currencyOptions={SUPPORT_CURRENCY_OPTIONS}
+                      step="0.01"
+                      min={0}
+                      {...register('supportBundleValueUf')}
+                    />
+                  ) : (
+                    <MoneyField
+                      key="supportPlanValueUf"
+                      label="Valor de la hora"
+                      currency={supportCurrency}
+                      onCurrencyChange={(value) => setValue('supportCurrency', value as SupportPlanCurrency)}
+                      currencyOptions={SUPPORT_CURRENCY_OPTIONS}
+                      step="0.01"
+                      min={0}
+                      {...register('supportPlanValueUf')}
+                    />
+                  )}
                   {isSupportBundleOrMonthly && (
                     <MoneyField
                       label="Valor de horas extra"
@@ -1685,6 +1707,12 @@ export function NewProjectPage() {
                     />
                   )}
                 </div>
+                {bundleHourValue !== null && (
+                  <p className={styles.hint}>
+                    Valor hora resultante: {formatMoney(Number(supportBundleValueUf), supportCurrency)} / {Number(supportHours).toLocaleString('es-CL')} HH ={' '}
+                    {formatMoney(bundleHourValue, supportCurrency)}. Se factura el total de la bolsa.
+                  </p>
+                )}
                 {showSupportDueDay && (
                   <p className={styles.hint}>
                     Las HH no usadas vencen este día de cada mes — no pasan al mes siguiente. Se sugiere el mismo día de la fecha de
@@ -1772,10 +1800,23 @@ export function NewProjectPage() {
                       value={supportHours != null ? `${supportHours} h` : undefined}
                     />
                   )}
-                  <SummaryItem
-                    label="Valor hora pactado"
-                    value={supportPlanValueUf != null ? formatMoney(Number(supportPlanValueUf), supportCurrency) : undefined}
-                  />
+                  {isSupportBundle ? (
+                    <>
+                      <SummaryItem
+                        label="Valor total de la bolsa"
+                        value={supportBundleValueUf != null ? formatMoney(Number(supportBundleValueUf), supportCurrency) : undefined}
+                      />
+                      <SummaryItem
+                        label="Valor hora resultante"
+                        value={bundleHourValue !== null ? formatMoney(bundleHourValue, supportCurrency) : undefined}
+                      />
+                    </>
+                  ) : (
+                    <SummaryItem
+                      label="Valor hora pactado"
+                      value={supportPlanValueUf != null ? formatMoney(Number(supportPlanValueUf), supportCurrency) : undefined}
+                    />
+                  )}
                   {isSupportBundleOrMonthly && (
                     <SummaryItem
                       label="Valor hora extra"

@@ -113,6 +113,8 @@ interface SupportPlanDraft {
   /** Valor de la hora y de la hora extra, como texto del input (para no perder "0," mientras se escribe). En la moneda de `currency`. */
   planValueUf: string;
   extraHourValueUf: string;
+  /** Solo bolsa: valor TOTAL de la bolsa (lo que se factura); el valor hora se deriva de él. */
+  bundleValueUf: string;
   currency: SupportPlanCurrency;
 }
 
@@ -368,6 +370,7 @@ export function EditProjectDialog({ open, project, onClose, onSuccess, isManagem
           contractedHours: supportPlanDetail.contractedHours,
           planValueUf: String(supportPlanDetail.planValueUf),
           extraHourValueUf: String(supportPlanDetail.extraHourValueUf),
+          bundleValueUf: supportPlanDetail.bundleValueUf !== null ? String(supportPlanDetail.bundleValueUf) : '',
           currency: supportPlanDetail.currency,
         }
       : null;
@@ -379,6 +382,11 @@ export function EditProjectDialog({ open, project, onClose, onSuccess, isManagem
     if (next.planType === 'monthly' && !next.surplusPolicy) next.surplusPolicy = 'accumulate';
     if (next.planType !== 'monthly') next.surplusPolicy = null;
     if (next.planType === 'on_demand') next.contractedHours = 0;
+    // Al pasar a bolsa se parte del monto que daba HH × valor hora, para no dejar el total vacío.
+    if (next.planType === 'bundle' && currentPlanDraft.planType !== 'bundle' && !next.bundleValueUf) {
+      const fromHourValue = roundMoney(next.contractedHours * (Number(next.planValueUf) || 0));
+      next.bundleValueUf = fromHourValue > 0 ? String(fromHourValue) : '';
+    }
     setPlanDraft(next);
   };
 
@@ -390,12 +398,19 @@ export function EditProjectDialog({ open, project, onClose, onSuccess, isManagem
       ? `Este mes: ${formatPlanHours(currentPeriod.planHours)} h del plan + ${formatPlanHours(currentPeriod.priorSurplusHours)} h acumuladas de meses anteriores = ${formatPlanHours(currentPeriod.capacityHours)} h disponibles.`
       : null;
 
-  // Facturación cobra HH × valor hora (la bolsa una vez, el mensual cada mes): se muestra el monto resultante para que no se lea como cuota.
+  // El mensual cobra cada mes HH × valor hora: se muestra la cuota resultante para que el valor no se lea como cuota.
+  // La bolsa se vende por su total ("192 HH por 154 UF") y se factura ese total: se muestra el valor hora que resulta.
   const planHourValue = Number(currentPlanDraft?.planValueUf) || 0;
-  const planChargeHint =
-    currentPlanDraft && currentPlanDraft.planType !== 'on_demand' && currentPlanDraft.contractedHours > 0 && planHourValue > 0
-      ? `${currentPlanDraft.planType === 'bundle' ? 'Monto de la bolsa' : 'Cuota mensual'}: ${formatPlanHours(currentPlanDraft.contractedHours)} HH × ${formatMoney(planHourValue, currentPlanDraft.currency)} = ${formatMoney(currentPlanDraft.contractedHours * planHourValue, currentPlanDraft.currency)}.`
-      : undefined;
+  const bundleValue = Number(currentPlanDraft?.bundleValueUf) || 0;
+  const planChargeHint = !currentPlanDraft || currentPlanDraft.contractedHours <= 0
+    ? undefined
+    : currentPlanDraft.planType === 'bundle'
+      ? bundleValue > 0
+        ? `Valor hora resultante: ${formatMoney(bundleValue, currentPlanDraft.currency)} / ${formatPlanHours(currentPlanDraft.contractedHours)} HH = ${formatMoney(roundMoney(bundleValue / currentPlanDraft.contractedHours), currentPlanDraft.currency)}. Se factura el total de la bolsa.`
+        : undefined
+      : currentPlanDraft.planType === 'monthly' && planHourValue > 0
+        ? `Cuota mensual: ${formatPlanHours(currentPlanDraft.contractedHours)} HH × ${formatMoney(planHourValue, currentPlanDraft.currency)} = ${formatMoney(currentPlanDraft.contractedHours * planHourValue, currentPlanDraft.currency)}.`
+        : undefined;
 
   const toggleCoveredProject = (projectId: string) =>
     setCoveredProjectIds(
@@ -754,6 +769,8 @@ export function EditProjectDialog({ open, project, onClose, onSuccess, isManagem
           planInput.surplusPolicy = planDraft.surplusPolicy;
           planInput.contractedHours = planDraft.contractedHours;
           planInput.planValueUf = Number(planDraft.planValueUf) || 0;
+          // En bolsa manda el total: el backend deriva de él el valor hora.
+          if (planDraft.planType === 'bundle') planInput.bundleValueUf = Number(planDraft.bundleValueUf) || 0;
           planInput.extraHourValueUf = Number(planDraft.extraHourValueUf) || 0;
           planInput.currency = planDraft.currency;
         }
@@ -1103,16 +1120,29 @@ export function EditProjectDialog({ open, project, onClose, onSuccess, isManagem
             )}
             {/* Mismos campos que al crear (`NewProjectPage`): una sola moneda para ambos valores. */}
             <div className={styles.row}>
-              <MoneyField
-                label="Valor de la hora"
-                currency={currentPlanDraft.currency}
-                onCurrencyChange={(value) => editPlanDraft({ currency: value as SupportPlanCurrency })}
-                currencyOptions={SUPPORT_CURRENCY_OPTIONS}
-                step="0.01"
-                min={0}
-                value={currentPlanDraft.planValueUf}
-                onChange={(event) => editPlanDraft({ planValueUf: event.target.value })}
-              />
+              {currentPlanDraft.planType === 'bundle' ? (
+                <MoneyField
+                  label="Valor total de la bolsa"
+                  currency={currentPlanDraft.currency}
+                  onCurrencyChange={(value) => editPlanDraft({ currency: value as SupportPlanCurrency })}
+                  currencyOptions={SUPPORT_CURRENCY_OPTIONS}
+                  step="0.01"
+                  min={0}
+                  value={currentPlanDraft.bundleValueUf}
+                  onChange={(event) => editPlanDraft({ bundleValueUf: event.target.value })}
+                />
+              ) : (
+                <MoneyField
+                  label="Valor de la hora"
+                  currency={currentPlanDraft.currency}
+                  onCurrencyChange={(value) => editPlanDraft({ currency: value as SupportPlanCurrency })}
+                  currencyOptions={SUPPORT_CURRENCY_OPTIONS}
+                  step="0.01"
+                  min={0}
+                  value={currentPlanDraft.planValueUf}
+                  onChange={(event) => editPlanDraft({ planValueUf: event.target.value })}
+                />
+              )}
               {currentPlanDraft.planType !== 'on_demand' && (
                 <MoneyField
                   label="Valor de horas extra"
@@ -1773,8 +1803,13 @@ function samePlanDraft(a: SupportPlanDraft, b: SupportPlanDraft): boolean {
     a.contractedHours === b.contractedHours &&
     Number(a.planValueUf) === Number(b.planValueUf) &&
     Number(a.extraHourValueUf) === Number(b.extraHourValueUf) &&
+    Number(a.bundleValueUf) === Number(b.bundleValueUf) &&
     a.currency === b.currency
   );
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {

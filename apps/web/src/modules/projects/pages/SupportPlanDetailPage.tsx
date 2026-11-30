@@ -245,6 +245,9 @@ export function SupportPlanDetailPage() {
         />
         <IdentityField label="Responsable Kabeli" value={plan.leaderName ?? '—'} />
         <IdentityField label="Tipo de contrato" value={<SupportPlanTypeBadge planType={plan.planType} />} />
+        {plan.planType === 'bundle' && plan.bundleValueUf !== null && (
+          <IdentityField label="Valor total de la bolsa" value={formatMoney(plan.bundleValueUf, plan.currency)} />
+        )}
         <IdentityField label="Valor hora actual" value={formatMoney(plan.planValueUf, plan.currency)} />
         <IdentityField
           label="Valor hora extra"

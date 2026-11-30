@@ -166,6 +166,13 @@ export const supportPlans = pgTable(
     /** El nombre de estas dos columnas quedó heredado de cuando solo existía UF — la moneda real la da `currency`. */
     planValueUf: numeric('plan_value_uf', { precision: 12, scale: 2 }).notNull().default('0'),
     extraHourValueUf: numeric('extra_hour_value_uf', { precision: 12, scale: 2 }).notNull().default('0'),
+    /**
+     * Solo en bolsa: el valor TOTAL de la bolsa ("192 HH por 154 UF"), que es lo
+     * que se factura. En bolsa `plan_value_uf` queda derivado (total / HH,
+     * redondeado) solo para mostrarlo — con 2 decimales no alcanza para
+     * reconstruir el total exacto. `NULL` en mensual y a demanda.
+     */
+    bundleValueUf: numeric('bundle_value_uf', { precision: 12, scale: 2 }),
     currency: supportPlanCurrencyEnum('currency').notNull().default('UF'),
 
     /** Nombre visible del contrato (ej. "Consolidado – Edificate"). En `scope='single'` se autogenera del proyecto vinculado si se deja vacío. */
