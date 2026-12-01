@@ -44,7 +44,6 @@ export function QuotationHelpTooltip({ topic }: { topic: QuotationHelpTopic }) {
       if (event.key === 'Escape') {
         event.stopPropagation();
         setOpen(false);
-        button.current?.focus();
       }
     };
     window.addEventListener('resize', updatePlacement);
