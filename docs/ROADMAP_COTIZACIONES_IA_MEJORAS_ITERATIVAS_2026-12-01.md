@@ -3,7 +3,7 @@
 **Fecha de auditoría:** 2026-12-01  
 **Rama:** `feature/calculadora-comisiones`  
 **HEAD de referencia:** `30de3154d4621dd9c5384c27ee540deefd7444a3` (puede avanzar)  
-**Estado:** I1–I6 validadas por el usuario; I7 implementada en código, pendiente validación local; I8 pendiente.
+**Estado:** I1–I7 validadas por el usuario; I8 implementada en código y pendiente validación local. Roadmap funcional completado en la rama; no se registró CI automático.
 **I1 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I1_HH_FASE0_DINAMICAS_2026-12-01.md`.
 **I2 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I2_NOMBRES_FASES_2026-12-01.md`.
 **I3 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I3_EDICION_NUMERICA_2026-12-01.md`.
@@ -11,6 +11,7 @@
 **I5 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I5_ROADMAP_SEMANAS_2026-12-01.md`.
 **I6 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I6_HISTORIAL_DESHACER_REHACER_2026-12-01.md`.
 **I7 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I7_IMPORTACION_EDT_XLSX_2026-12-01.md`.
+**I8 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I8_TOOLTIPS_EXPLICATIVOS_2026-12-01.md`.
 
 ## Objetivo y restricciones
 
