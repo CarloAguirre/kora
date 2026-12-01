@@ -42,6 +42,7 @@ import { suggestedKoraTeamForRole } from '../components/quotation-role-team-sugg
 import { QuotationCommercialSections } from '../components/QuotationCommercialSections';
 import { QuotationDraftSaveBar } from '../components/QuotationDraftSaveBar';
 import { QuotationHourlyRateInput } from '../components/QuotationHourlyRateInput';
+import { QuotationHelpLabel, QuotationHelpTooltip } from '../components/QuotationHelpTooltip';
 import { restoreQuotationTeamFromHistory, restoreQuotationWorkforceFromHistory } from '../lib/quotation-edit-history';
 import { useQuotationEditHistory } from '../lib/useQuotationEditHistory';
 import { QuotationAiReviewBanner } from '../components/QuotationAiReviewBanner';
@@ -815,6 +816,7 @@ export function QuotationWorkspacePage() {
                     { key: 'xlsx', label: 'Excel (.xlsx)', onSelect: () => { void exportQuotation('xlsx'); } },
                   ]}
                 />
+                <QuotationHelpTooltip topic="importExport"/>
               </div>
             )}
           </div>
@@ -998,7 +1000,9 @@ export function QuotationWorkspacePage() {
                     />
                   )}
                   <Card>
-                     <div className={styles.cardTitle}><h2>Valor HH del proyecto</h2></div>
+                     <div className={styles.cardTitle}>
+                      <h2><QuotationHelpLabel topic="pricing">Valor HH del proyecto</QuotationHelpLabel></h2>
+                    </div>
                      <div className={styles.priceGrid}>
                        <QuotationHourlyRateInput value={form.hourlyRate}
                          disabled={!editable}
