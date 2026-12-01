@@ -66,6 +66,28 @@ const show = (v = version, proj = project, unsaved = false) =>
     version={v} canOperate hasUnsavedChanges={unsaved}/>);
 
 describe('Ciclo comercial separado · Kora', () => {
+  it('no permite traspasar una versión aprobada si las HH de Fase 0 cambiaron después', () => {
+    render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
+      version={{ ...version, status: 'approved', aiReviewStatus: 'accepted' }}
+      canOperate hasUnsavedChanges={false} historicalHoursChanged
+      embedded showAiAcceptance={false} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Las HH aprobadas de Fase 0 cambiaron');
+    const transferButton = screen.getByRole('button', { name: 'Traspasar al proyecto' });
+    expect(transferButton).toBeDisabled();
+    expect(mocks.transferApproved).not.toHaveBeenCalled();
+  });
+
+  it('no permite aprobar una versión enviada con un consumo histórico distinto', () => {
+    render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
+      version={{ ...version, status: 'sent', aiReviewStatus: 'accepted' }}
+      canOperate hasUnsavedChanges={false} historicalHoursChanged
+      embedded showAiAcceptance={false} />);
+    expect(screen.getByRole('button', { name: 'Registrar aprobación del cliente' }))
+      .toBeDisabled();
+    expect(mocks.approveClient).not.toHaveBeenCalled();
+  });
+
   it('en resumen v5 solo muestra los dos botones comerciales y conserva sus guards', () => {
     render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
       version={{ ...version, aiReviewStatus: 'accepted' }} canOperate
