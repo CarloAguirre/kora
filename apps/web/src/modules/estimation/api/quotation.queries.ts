@@ -7,6 +7,9 @@ export function useProjectQuotation(projectId: string | null, enabled = true) {
     queryKey: quotationKeys.project(projectId ?? ''),
     queryFn: () => quotationApi.get(projectId as string),
     enabled: enabled && Boolean(projectId),
+    // Las aprobaciones de HH ocurren fuera de la pantalla de cotización.
+    // Consultarlas periódicamente evita que Fase 0 se quede en la foto inicial.
+    refetchInterval: 30_000,
     retry: false,
   });
 }
