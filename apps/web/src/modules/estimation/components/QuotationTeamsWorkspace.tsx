@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { QuotationDraftData } from '@kora/contracts';
 import { quotationEdtAssignments } from '@kora/contracts';
 import { SegmentedControl } from '@/shared/components/ui/SegmentedControl';
-import { TextField } from '@/shared/components/ui/TextField';
+import { QuotationNumericInput } from './QuotationNumericInput';
 import { Select } from '@/shared/components/ui/Select';
 import { Badge } from '@/shared/components/ui/Badge';
 import type { QuotationTeamCapacityField } from '../lib/quotation-team-capacity-edit';
@@ -13,6 +13,7 @@ import {
 import { quotationTeamColor } from './quotation-team-colors';
 import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
 import { QuotationCapacityInput } from './QuotationCapacityInput';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import styles from './QuotationTeamsWorkspace.module.css';
 
 type Team = QuotationDraftData['teams'][number];
@@ -93,7 +94,7 @@ export function QuotationTeamsWorkspace({
   return (
     <div className={styles.workspace}>
       <div className={styles.header}>
-        <h2>Equipos</h2>
+        <h2><QuotationHelpLabel topic="teams">Equipos</QuotationHelpLabel></h2>
         <SegmentedControl aria-label="Vista de equipos"
           options={[
             { value: 'team', label: 'Por equipo' },
@@ -114,18 +115,15 @@ export function QuotationTeamsWorkspace({
       </p>
       <div className={styles.tableScroll}>
         <div className={styles.columns + ' ' + columns}>
-          <span>Equipo</span>
-          <span>Nº colab.</span>
+          <QuotationHelpLabel topic="teams">Equipo</QuotationHelpLabel>
+          <QuotationHelpLabel topic="collaborators">Nº colab.</QuotationHelpLabel>
           {view === 'team' && <>
-            <span>Unidad</span><span>Duración</span>
-            <span title={hasEdt
-              ? 'Esfuerzo de la EDT dividido por cantidad de colaboradores y semanas del equipo; media por persona, no disponibilidad máxima.'
-              : 'Horas semanales por colaborador'}>{hasEdt ? 'HH/sem reales' : 'hh/sem'}</span>
-            <span title={hasEdt
-              ? 'Carga promedio por persona sobre 40 HH semanales de referencia; no es la disponibilidad configurada.'
-              : '40 HH por semana equivale a 100%'}>{hasEdt ? 'Dedicación real %' : 'Dedicación %'}</span>
+            <QuotationHelpLabel topic="unit">Unidad</QuotationHelpLabel>
+            <QuotationHelpLabel topic="duration">Duración</QuotationHelpLabel>
+            <QuotationHelpLabel topic="weeklyHours">{hasEdt ? 'HH/sem reales' : 'hh/sem'}</QuotationHelpLabel>
+            <QuotationHelpLabel topic="dedication">{hasEdt ? 'Dedicación real %' : 'Dedicación %'}</QuotationHelpLabel>
           </>}
-          <span>Horas</span>
+          <QuotationHelpLabel topic="teamHours">Horas</QuotationHelpLabel>
         </div>
         {visibleTeams.map(({ teamId }) => {
           const team = draft.teams.find((t) => t.teamId === teamId);
@@ -172,13 +170,12 @@ export function QuotationTeamsWorkspace({
                   <strong>{label}</strong>
                 </span>
               </label>
-              <TextField className={styles.numberField} type="number" min={1} max={100}
+              <QuotationNumericInput className={styles.numberField}
+                min={1} max={100} integer
                 disabled={!fieldsEditable}
-                aria-label={'Colaboradores de ' + label} value={people}
+                label={'Colaboradores de ' + label} value={people}
                 title={hasEdt ? 'Dotación de referencia; no cambia las HH de las tareas.' : undefined}
-                onChange={(e) => {
-                  const count = Number(e.target.value);
-                  if (!Number.isInteger(count) || count < 1 || count > 100) return;
+                onCommit={(count) => {
                   if (hasEdt) onEditMappedCollaborators(teamId, count);
                   else onEditTeam(teamId, { collaborators: count });
                 }}/>
@@ -201,15 +198,14 @@ export function QuotationTeamsWorkspace({
                     if (converted > 520) return;
                     onEditTeam(teamId, { unit, duration: converted });
                   }} />
-                <TextField className={styles.numberField} type="number"
-                  min={hasEdt ? 1 : 0} max={520}
+                <QuotationNumericInput className={styles.numberField}
+                  min={hasEdt ? 1 : 0} max={520} integer={hasEdt}
                   disabled={!fieldsEditable}
-                  aria-label={'Duración de ' + label}
+                  label={'Duración de ' + label}
                   title={hasEdt ? 'Plazo objetivo. Kora replanifica la EDT y rechaza plazos inviables.' : undefined}
                   value={hasEdt ? effectiveDuration
                     : team?.duration ?? (canStartManualTeam ? 1 : 0)}
-                  onChange={(e) => {
-                    const weeks = Math.max(hasEdt ? 1 : 0, Number(e.target.value) || 0);
+                  onCommit={(weeks) => {
                     if (hasEdt) onEditMappedDuration(teamId, weeks);
                     else onEditTeam(teamId, { duration: weeks });
                   }}/>
@@ -248,6 +244,7 @@ export function QuotationTeamsWorkspace({
               {warningParts.length > 0 && <div className={styles.capacityWarning}
                 role="status" aria-label={'Alerta de capacidad de ' + label}>
                 <Badge tone="warning">Revisar capacidad</Badge>
+                <QuotationHelpLabel topic="capacity">Carga por semana</QuotationHelpLabel>
                 <span>{warningParts.join(' ')}</span>
               </div>}
             </div>
@@ -262,7 +259,7 @@ export function QuotationTeamsWorkspace({
       {pendingProfiles.length > 0 && (
         <section className={styles.pendingProfiles} aria-label="Perfiles IA pendientes de asignación">
           <div>
-            <h3>Perfiles IA sin equipo Kora</h3>
+            <h3><QuotationHelpLabel topic="roleMapping">Perfiles IA sin equipo Kora</QuotationHelpLabel></h3>
             <p>Estos perfiles no son equipos. Sus HH siguen en la EDT y no se
               distribuirán comercialmente hasta asociarlos a equipos existentes.</p>
           </div>
@@ -272,15 +269,13 @@ export function QuotationTeamsWorkspace({
               return <div key={key} className={styles.pendingRole}>
                 <strong>{role}</strong>
                 <span>{fmt(hours)} HH propuestas</span>
-                <TextField className={styles.pendingPeopleField}
-                  label="Colaboradores de referencia" type="number" min={1} max={100}
+                <QuotationNumericInput className={styles.pendingPeopleField}
+                  label={'Colaboradores de ' + role}
+                  visibleLabel="Colaboradores de referencia"
+                  integer min={1} max={100}
                   value={rolePeople.get(role) ?? 1}
-                  disabled={!editable} aria-label={'Colaboradores de ' + role}
-                  onChange={(e) => {
-                    const count = Number(e.target.value);
-                    if (Number.isInteger(count) && count >= 1 && count <= 100)
-                      onEditRoleCollaborators(role, count);
-                  }} />
+                  disabled={!editable}
+                  onCommit={(count) => onEditRoleCollaborators(role, count)} />
               </div>;
             })}
           </div>

@@ -14,6 +14,8 @@
 .phaseFields input,.phaseTeams input{font:inherit;min-width:0;width:100%;height:38px;border:1px solid var(--kora-border-soft);border-radius:8px;background:white;color:var(--kora-text);padding:8px 10px;font-size:12.5px}
 .phaseFields input:focus-visible,.phaseTeams input:focus-visible{border-color:var(--kora-blue-link);outline:2px solid var(--kora-blue-surface)}
 .phaseFields input:disabled,.phaseTeams input:disabled{background:var(--kora-surface-muted);color:var(--kora-text-muted)}
+.phaseFields input[aria-invalid="true"]{border-color:var(--kora-danger)}
+.phaseNameError{color:var(--kora-danger);font-size:11px;line-height:1.4}
 .phaseTeams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
 .phaseTeams label>span{display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
 .phaseTeams i{height:9px;width:9px;display:inline-block;flex:none;border-radius:3px}
@@ -26,7 +28,7 @@
 .tasks>summary strong{color:var(--kora-text);font-size:12px}
 .tasks>summary span{color:var(--kora-text-muted);font-size:11.5px}
 .tableScroll{width:100%;overflow-x:auto;margin-top:12px}
-.tasksHeader,.taskRow{display:grid;grid-template-columns:minmax(270px,2fr) minmax(150px,1fr) 88px 42px 26px;column-gap:6px;align-items:center;min-width:680px}
+.tasksHeader,.taskRow{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(310px,2.2fr) minmax(150px,1fr) 88px 42px 26px;column-gap:8px;align-items:center;min-width:1050px}
 .tasksHeader{padding:8px 5px;font-size:11px;color:var(--kora-text-muted);border-bottom:1px solid var(--kora-border-subtle)}
 .tasksHeader span:nth-last-child(2),.tasksHeader span:last-child{text-align:center}
 .taskRow{padding:7px 5px;row-gap:4px;border-bottom:1px solid var(--kora-border-subtle)}
@@ -40,21 +42,29 @@
 .teamSelect:disabled{color:var(--kora-text-disabled);background:var(--kora-surface-muted)}
 .editableHours{width:100%;min-width:0;height:37px;padding:6px 7px;text-align:right;font:inherit;font-size:12px;color:var(--kora-text);background:var(--kora-surface);border:1px solid var(--kora-blue-200);border-radius:8px;font-variant-numeric:tabular-nums}
 .editableHours:focus-visible{outline:2px solid var(--kora-blue-surface);border-color:var(--kora-blue-link)}
+.editableHours[aria-invalid="true"],.phaseTeams input[aria-invalid="true"]{border-color:var(--kora-danger)}
 .fixedField{justify-self:center;cursor:pointer}
 .fixedField input{width:14px;height:14px;accent-color:var(--kora-blue-link)}
 .add{all:unset;cursor:pointer;justify-self:start;color:var(--kora-text);font-size:12px;font-weight:650;border:1px solid var(--kora-border-soft);border-radius:8px;padding:8px 12px;background:white}
 .add:hover{background:var(--kora-surface-muted)}
 .roadmap{padding-top:6px;display:grid;gap:12px}
-.timeline{display:grid;gap:7px;border:1px solid var(--kora-border-soft);border-radius:11px;background:white;padding:14px 12px}
-.timelineRow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:9px;align-items:center;font-size:11px;font-weight:650}
-.timelineRow>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timeline{border:1px solid var(--kora-border-soft);border-radius:11px;background:white;padding:14px 12px;min-width:0}
+.timelineScroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.timelineScroll:focus-visible{outline:2px solid var(--kora-blue-600);outline-offset:-2px}
+.timelineCanvas{display:grid;gap:7px;min-width:810px}
+.timelineHeader,.timelineRow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:9px;align-items:center;font-size:11px;font-weight:650}
+.timelineHeader{color:var(--kora-text-muted)}
+.timelineHeader>span,.timelineRow>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.timelineAxis{position:relative;height:30px;border-bottom:1px solid var(--kora-border-subtle)}
+.timelineTick{position:absolute;top:5px;white-space:nowrap;font-size:11px;font-weight:650;color:var(--kora-text-muted);font-variant-numeric:tabular-nums}
 .timelineTrack{position:relative;height:21px;background:var(--kora-surface-muted);border-radius:6px;overflow:hidden}
+.timelineGrid{position:absolute;inset:0;pointer-events:none}
+.timelineGrid>span{position:absolute;top:0;bottom:0;border-left:1px dashed var(--kora-border-soft)}
 .timelineBar{position:absolute;top:0;height:100%;display:flex;overflow:hidden;border-radius:5px;min-width:1px}
 .timelineBar>span{display:block;height:100%;min-width:0}
-.axis{display:flex;justify-content:space-between;padding-left:199px;color:var(--kora-text-muted);font-size:11px}
 .empty{color:var(--kora-text-muted);font-size:12px;margin:8px 0}
-@media(max-width:750px){.phaseTeams{grid-template-columns:repeat(2,minmax(0,1fr))}.timelineRow{grid-template-columns:120px minmax(0,1fr)}.axis{padding-left:129px}}
-@media(max-width:510px){.phaseFields{grid-template-columns:1fr 1fr}.phaseFields label:first-child{grid-column:1/-1}.phaseTeams{grid-template-columns:1fr}.timelineRow{grid-template-columns:95px minmax(0,1fr)}.axis{padding-left:104px}}
+@media(max-width:750px){.phaseTeams{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:510px){.phaseFields{grid-template-columns:1fr 1fr}.phaseFields label:first-child{grid-column:1/-1}.phaseTeams{grid-template-columns:1fr}}
 
 .mappingNotice{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
  padding:12px 14px;border:1px solid var(--kora-border-subtle);background:var(--kora-blue-surface-alt);border-radius:var(--kora-radius)}
@@ -68,6 +78,15 @@
  border:1px solid var(--kora-border-soft);border-radius:7px;padding:6px 9px;font:inherit;
  font-size:11.5px;text-overflow:ellipsis}
 .taskText:focus-visible{outline:2px solid var(--kora-blue-surface);border-color:var(--kora-blue-link)}
+.taskDescriptionInput{width:100%;min-width:0;min-height:78px;max-height:240px;resize:vertical;
+  box-sizing:border-box;padding:8px 10px;border:1px solid var(--kora-border-soft);
+  border-radius:7px;background:var(--kora-surface);color:var(--kora-text);
+  font:inherit;font-size:11.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  overflow-y:auto}
+.taskDescriptionInput:focus-visible{outline:2px solid var(--kora-blue-surface);border-color:var(--kora-blue-link)}
+.taskDescriptionInput[aria-invalid="true"]{border-color:var(--kora-danger)}
+.taskDescriptionInput[readonly]{background:var(--kora-surface);color:var(--kora-text);cursor:text}
+
 .taskRow{min-height:42px;padding:4px 2px}
 .tasksHeader{padding:7px 2px}
 .taskRow .teamSelect,.taskRow .editableHours{min-height:34px;height:34px;

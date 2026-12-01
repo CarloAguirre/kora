@@ -57,6 +57,23 @@ function version(overrides: Record<string, unknown> = {}) {
 const at = '2026-10-30T18:00:00.000Z';
 
 describe('buildQuotationTransferPreview', () => {
+  it('detecta nuevas HH aprobadas antes del traspaso y no revaloriza la versión aprobada', () => {
+    const snapshot = version({
+      status: 'approved',
+      draft: { ...version().draft, phaseZeroBillableHours: 60 },
+    });
+    const current = project({ usedHours: 67.5 });
+    const result = buildQuotationTransferPreview(snapshot, current, at);
+    expect(result.findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'PHASE_ZERO_HOURS_CHANGED', severity: 'blocker' }),
+    ]));
+    expect(result.proposed.phaseZeroBillableHours).toBe(60);
+    expect(result.proposed.billableHours).toBe(185);
+    expect(current.usedHours).toBe(67.5);
+    const unchanged = buildQuotationTransferPreview(snapshot, project({ usedHours: 60 }), at);
+    expect(unchanged.findings.some((row) => row.code === 'PHASE_ZERO_HOURS_CHANGED')).toBe(false);
+  });
+
   it('compara HH vendidas y equipos sin tocar el estado del proyecto', () => {
     const before = project();
     const snapshot = structuredClone(before);

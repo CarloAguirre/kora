@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
+import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, withQuotationTaskDescription, quotationPhaseZeroHasChanged, quotationPhaseZeroForDisplay, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
 import { useAuth } from '@/modules/auth/hooks/useAuth';
 import { usePermissions } from '@/modules/auth/hooks/usePermissions';
 import { useProjectDetail } from '@/modules/projects/api/projects.queries';
@@ -34,11 +34,17 @@ import { buildQuotationRedistributionPreview, type QuotationRedistributionPrevie
 import { buildQuotationTeamCapacityEdit, type QuotationTeamCapacityField } from '../lib/quotation-team-capacity-edit';
 import { quotationAiAcceptanceBlockReason } from '../components/quotation-ai-acceptance';
 import { readQuotationTaskExcel } from '../lib/quotation-task-excel';
+import { readQuotationEdtRoundtripExcel, type QuotationEdtImportPreview } from '../lib/quotation-edt-roundtrip-import';
+import { QuotationEdtImportPreviewDialog } from '../components/QuotationEdtImportPreviewDialog';
 import { downloadQuotationExcel, downloadQuotationPowerPoint } from '../lib/quotation-export';
 import { emptyQuotationTeam, withQuotationTeamEdit } from '../lib/quotation-blank-team';
 import { suggestedKoraTeamForRole } from '../components/quotation-role-team-suggestions';
 import { QuotationCommercialSections } from '../components/QuotationCommercialSections';
 import { QuotationDraftSaveBar } from '../components/QuotationDraftSaveBar';
+import { QuotationHourlyRateInput } from '../components/QuotationHourlyRateInput';
+import { QuotationHelpLabel, QuotationHelpTooltip } from '../components/QuotationHelpTooltip';
+import { restoreQuotationTeamFromHistory, restoreQuotationWorkforceFromHistory } from '../lib/quotation-edit-history';
+import { useQuotationEditHistory } from '../lib/useQuotationEditHistory';
 import { QuotationAiReviewBanner } from '../components/QuotationAiReviewBanner';
 import { NewProjectQuotationModal } from '../components/NewProjectQuotationModal';
 import styles from './QuotationWorkspacePage.module.css';
@@ -52,7 +58,6 @@ const fromVersion = (version: QuotationVersion): Form => ({
     ? synchronizeQuotationEdtTeamLoad(structuredClone(version.draft))
     : structuredClone(version.draft),
 });
-const numeric = (value: string): number => Math.max(0, Number(value) || 0);
 
 const emptyTeam = emptyQuotationTeam;
 
@@ -72,12 +77,17 @@ export function QuotationWorkspacePage() {
   const lifecycle = useQuotationLifecycle(projectId ?? '');
   const teamQuery = useTeamsList({ page: 1, pageSize: 200, isActive: true, sortField: 'name' }, { enabled: Boolean(projectId) });
 
-  const [form, setForm] = useState<Form | null>(null);
+  const history = useQuotationEditHistory<Form>();
+  const form = history.state.current;
+  const dirty = history.state.dirty;
+  const typingGroup = useRef<string | null>(null);
   const [newQuotationOpen, setNewQuotationOpen] = useState(false);
   const [exporting, setExporting] = useState<'pptx' | 'xlsx' | null>(null);
+  const [edtImporting, setEdtImporting] = useState(false);
+  const [edtImportPreview, setEdtImportPreview] = useState<QuotationEdtImportPreview | null>(null);
+  const edtFileInput = useRef<HTMLInputElement>(null);
   const [roleMappingOpen, setRoleMappingOpen] = useState(false);
   const [teamView, setTeamView] = useState<'team' | 'phases'>('phases');
-  const [dirty, setDirty] = useState(false);
   const [hourPreview, setHourPreview] = useState<QuotationRedistributionPreview | null>(null);
   // Modo de revisión IA estrictamente por versión, sin modificar el artefacto
   // generado hasta que el usuario edite y guarde.
@@ -114,9 +124,10 @@ export function QuotationWorkspacePage() {
   }, [selected?.id]);
 
   useEffect(() => {
-    setForm(selected ? fromVersion(selected) : null);
-    setDirty(false);
+    history.reset(selected ? fromVersion(selected) : null);
+    typingGroup.current = null;
     setHourPreview(null);
+    setEdtImportPreview(null);
 
     setTeamView(selected?.draft.aiPoc?.edt || selected?.draft.mode === 'phases'
       ? 'phases' : 'team');
@@ -127,19 +138,26 @@ export function QuotationWorkspacePage() {
   const editable = Boolean(mayWrite && selected?.status === 'draft' && form &&
     appliedPlan.data?.versionId !== selected?.id && !appliedPlan.isLoading);
 
-  // Versiones existentes previas a la valorización de Fase 0: preparar un
-  // guardado explícito para fijar el monto histórico sin tocar Gemini ni EDT.
-  useEffect(() => {
-    if (!editable || !project || !selected ||
-        selected.draft.phaseZeroBillableHours !== undefined ||
-        (project.phaseZeroHours ?? 0) <= 0) return;
-    setForm((current) => {
-      if (!current || current.draft.phaseZeroBillableHours !== undefined) return current;
-      return { ...current, draft: { ...current.draft,
-        phaseZeroBillableHours: project.phaseZeroHours } };
-    });
-    setDirty(true);
-  }, [editable, project?.phaseZeroHours, selected?.id, selected?.revision]);
+  // Las HH nuevas no reescriben el formulario a cada refetch.
+  // El borrador las PREVISUALIZA inmediatamente, pero debe guardarse para
+  // registrar una nueva revisión y recalcular el precio de forma autorizada.
+  const currentPhaseZeroHours = quotation?.currentPhaseZeroHours ?? project?.phaseZeroHours;
+  const phaseZeroChanged = Boolean(selected && !quotationClosed &&
+    currentPhaseZeroHours !== undefined &&
+    quotationPhaseZeroHasChanged(selected.draft.phaseZeroBillableHours, currentPhaseZeroHours));
+  const phaseZeroNeedsSave = Boolean(editable && phaseZeroChanged);
+  const phaseZeroLockedMismatch = Boolean(phaseZeroChanged && selected &&
+    (selected.status === 'sent' || selected.status === 'approved'));
+  const visiblePhaseZeroHours = selected ? quotationPhaseZeroForDisplay({
+    savedHours: form?.draft.phaseZeroBillableHours ?? selected.draft.phaseZeroBillableHours,
+    currentApprovedHours: currentPhaseZeroHours,
+    status: selected.status,
+    transferred: quotationClosed,
+  }) : 0;
+  const commercialDirty = dirty || phaseZeroNeedsSave;
+  const displayDraft = form && phaseZeroNeedsSave
+    ? { ...form.draft, phaseZeroBillableHours: visiblePhaseZeroHours }
+    : form?.draft ?? null;
 
 
   // Compatibilidad con cotizaciones anteriores a la generación con catálogo.
@@ -163,21 +181,33 @@ export function QuotationWorkspacePage() {
     }
     try {
       const mapped = projectPocRolesToQuotationDraft(selected.draft, mapping);
-      setForm((current) => current ? { ...current, draft: mapped } : current);
-      setDirty(true);
+      history.apply((current) => ({ ...current, draft: mapped }),
+        'Asociar automáticamente perfiles con equipos');
       inform('Se reconocieron los equipos reales para esta EDT existente. Guarda el borrador para conservar la distribución, sin regenerar Gemini.');
     } catch {
       // Si no concilia el artefacto histórico, preservar sus HH para revisión.
     }
   }, [editable, dirty, selected?.id, selected?.revision, activeTeams, adjustingAiVersionId]);
 
-  const change = (update: (current: Form) => Form) => {
-    setForm((current) => current ? update(current) : null);
-    setDirty(true);
-
-
+  // Capturar TODO el formulario una vez por acción. En campos textuales,
+  // las pulsaciones consecutivas usan un solo snapshot hasta perder el foco.
+  const change = (update: (current: Form) => Form, label = 'Editar cotización') =>
+    history.apply(update, label, typingGroup.current ?? undefined);
+  const undoChange = () => {
+    if (!editable || saveDraft.isPending || !history.state.past.length) return;
+    dismissedAutomaticMapping.current = selected?.id + ':' + selected?.revision;
+    setHourPreview(null);
+    history.undo();
   };
-  const updateDraft = (patch: Partial<QuotationDraftData>) =>
+  const redoChange = () => {
+    if (!editable || saveDraft.isPending || !history.state.future.length) return;
+    dismissedAutomaticMapping.current = selected?.id + ':' + selected?.revision;
+    setHourPreview(null);
+    history.redo();
+  };
+  const updateDraft = (
+    patch: Partial<QuotationDraftData>, label = 'Editar configuración comercial',
+  ) =>
     change((current) => ({
       ...current,
       draft: {
@@ -189,7 +219,7 @@ export function QuotationWorkspacePage() {
           (field) => ['mode', 'teams', 'phases'].includes(field),
         ) ? { analysisProjectionStatus: 'modified' as const } : {}),
       },
-    }));
+    }), label);
   const selectVersion = async (id: string) => {
     if (dirty && !await confirm({ title: 'Descartar cambios', description: 'Hay cambios sin guardar. ¿Deseas descartarlos?', confirmLabel: 'Descartar', destructive: true })) return;
     setParams({ version: id });
@@ -202,8 +232,7 @@ export function QuotationWorkspacePage() {
     try {
       const created = await createVersion.mutateAsync(sourceVersionId ? { sourceVersionId } : {});
       setParams({ version: created.id });
-      setForm(fromVersion(created));
-      setDirty(false);
+      history.reset(fromVersion(created));
       inform('Borrador ' + created.name + ' creado.');
     } catch (err) {
       reportError(err instanceof Error ? err.message : 'No se pudo crear la versión.');
@@ -212,8 +241,7 @@ export function QuotationWorkspacePage() {
   const discardChanges = () => {
     if (!editable || !selected || saveDraft.isPending) return;
     dismissedAutomaticMapping.current = selected.id + ':' + selected.revision;
-    setForm(fromVersion(selected));
-    setDirty(false);
+    history.reset(fromVersion(selected));
     setTeamView(selected.draft.aiPoc?.edt || selected.draft.mode === 'phases'
       ? 'phases' : 'team');
     setAdjustingAiVersionId(null);
@@ -233,8 +261,7 @@ export function QuotationWorkspacePage() {
         input: { revision: selected.revision, name: form.name, hourlyRate: form.hourlyRate,
           currency: form.currency, tax: form.tax, draft },
       });
-      setForm(fromVersion(saved));
-      setDirty(false);
+      history.reset(fromVersion(saved));
       setAdjustingAiVersionId(null);
       toast.success('Cambios guardados en la versión. Revisión ' + saved.revision + '.');
     } catch (err) {
@@ -294,8 +321,7 @@ export function QuotationWorkspacePage() {
         simulation: { analysis: sampleAnalysis, roleTeamIds: sampleTeamMap },
       });
       setParams({ version: created.id });
-      setForm(fromVersion(created));
-      setDirty(false);
+      history.reset(fromVersion(created));
       toast.success('Versión de demostración creada con trazabilidad y HH verificadas.');
       inform('Versión de IA simulada: pendiente de revisión.');
     } catch (err) {
@@ -314,7 +340,7 @@ export function QuotationWorkspacePage() {
         form?.draft.teams.some((team) => team.teamId === teamId));
     }));
   const aiAcceptBlockReason = selected ? quotationAiAcceptanceBlockReason(selected, {
-    editable, dirty, isLatest: selected.id === versions.at(-1)?.id,
+    editable, dirty: commercialDirty, isLatest: selected.id === versions.at(-1)?.id,
   }) : null;
   const editTeamById = (teamId: string, patch: Partial<QuotationDraftData['teams'][number]>) => {
     if (!editable || !form) return;
@@ -326,7 +352,7 @@ export function QuotationWorkspacePage() {
       // La disponibilidad del equipo no equivale a la carga real de las tareas.
       const normalized = draft.aiPoc?.edt ? synchronizeQuotationEdtTeamLoad(draft) : draft;
       return { ...current, draft: normalized };
-    });
+    }, 'Editar dotación del equipo');
   };
   const editTeamCapacity = (
     teamId: string, field: QuotationTeamCapacityField, value: number,
@@ -361,12 +387,14 @@ export function QuotationWorkspacePage() {
       return false;
     }
   };
-  const applyEdtChanges = (draft: QuotationDraftData) => {
+  const applyEdtChanges = (
+    draft: QuotationDraftData, label = 'Editar distribución EDT',
+  ) => {
     try {
       quotationEdtAssignments(draft); // validación del mismo contrato que usa la API
       const saved = alignQuotationEdtTeamsWithSchedule(
         reconcilePocCommercialDraft(draft));
-      change((current) => ({ ...current, draft: saved }));
+      change((current) => ({ ...current, draft: saved }), label);
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message : 'No fue posible conciliar la EDT.');
     }
@@ -525,6 +553,18 @@ export function QuotationWorkspacePage() {
       reportError(cause instanceof Error ? cause.message : 'Nombre de tarea inválido.');
     }
   };
+  const editTaskDescription = (wbs: string, role: string, description: string): boolean => {
+    if (!editable || !form) return false;
+    try {
+      const next = withQuotationTaskDescription(form.draft, wbs, role, description);
+      applyEdtChanges(next);
+      return true;
+    } catch (cause) {
+      reportError(cause instanceof Error ? cause.message :
+        'No se pudo editar la descripción de la tarea.');
+      return false;
+    }
+  };
   const importTaskExcel = async (stageCode: string, phaseName: string, file: File) => {
     if (!editable || !form) return;
     try {
@@ -561,7 +601,7 @@ export function QuotationWorkspacePage() {
     try {
       const candidate = replanQuotationEdtForWorkforce(
         form.draft, { teamId, maxWeeks });
-      applyEdtChanges(candidate);
+      applyEdtChanges(candidate, 'Modificar duración y replanificar EDT');
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message :
         'El plazo solicitado no es viable con las tareas EDT.');
@@ -570,9 +610,23 @@ export function QuotationWorkspacePage() {
   const editMappedCollaborators = (teamId: string, collaborators: number) => {
     if (!editable || !form) return;
     try {
+      const previous = history.state.past.map((entry) => entry.value.draft);
+      const recovered = restoreQuotationWorkforceFromHistory(
+        form.draft, previous, teamId, collaborators);
+      if (recovered) {
+        // Regreso exacto al estado que tenía esa misma dotación: no
+        // recalcular ventanas, HH de TL-GOV ni fechas derivadas.
+        change((current) => ({ ...current, draft: recovered }),
+          'Recuperar planificación previa de colaboradores');
+        inform('Se recuperó la distribución exacta correspondiente a ' +
+          collaborators + ' colaboradores. Revisa y guarda el borrador.');
+        return;
+      }
       const updated = withQuotationTeamEdit(form.draft, teamId, { collaborators });
-      // El número de personas modifica el calendario, nunca las HH de WBS.
-      applyEdtChanges(replanQuotationEdtForWorkforce(updated));
+      // Si se editaron otros datos desde entonces, calcular con la EDT actual
+      // sin sobrescribir cambios posteriores. Deshacer sigue disponible.
+      applyEdtChanges(replanQuotationEdtForWorkforce(updated),
+        'Modificar colaboradores y replanificar EDT');
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message :
         'No se pudo replanificar el calendario a 40 HH semanales.');
@@ -580,22 +634,43 @@ export function QuotationWorkspacePage() {
   };
   const toggleTeam = (teamId: string, checked: boolean) => {
     if (!editable || !form?.draft) return;
+    if (checked && teamRows.some((team) => team.teamId === teamId)) return;
+    const restored = checked ? restoreQuotationTeamFromHistory(
+      form.draft, history.state.past.map((entry) => entry.value.draft), teamId,
+    ) : null;
     if (form.draft.aiPoc?.edt) {
       if (!checked && quotationEdtAssignments(form.draft).some((row) => row.teamKey === teamId)) {
         reportError('Reasigna primero las tareas EDT de este equipo desde Por fases y módulos antes de desactivarlo.');
         return;
       }
-      const next = checked
+      const next = restored?.draft ?? (checked
         ? { ...form.draft, teams: [...teamRows, { ...emptyTeam(teamId), hoursPerWeek: 0 }] }
-        : { ...form.draft, teams: teamRows.filter((item) => item.teamId !== teamId) };
-      // Una selección sin tareas todavía no pertenece a la proyección derivada.
-      // No conciliar aquí: al reasignar actividades por fase sí se calcularán sus HH.
-      quotationEdtAssignments(next);
-      const normalized = synchronizeQuotationEdtTeamLoad(next);
-      change((current) => ({ ...current, draft: normalized }));
-      inform(checked
-        ? 'Equipo incorporado. Asigna tareas desde Por fases y módulos antes de aprobar.'
-        : 'Equipo sin tareas retirado de esta cotización.');
+        : { ...form.draft, teams: teamRows.filter((item) => item.teamId !== teamId) });
+      // Un equipo sin tareas no pertenece a la proyección de HH de Gemini.
+      // Si se recupera del historial, NO sobreescribir su configuración previa.
+      try {
+        quotationEdtAssignments(next);
+        const normalized = restored ? next : synchronizeQuotationEdtTeamLoad(next);
+        change((current) => ({ ...current, draft: normalized }),
+          restored ? 'Recuperar equipo desde historial'
+            : checked ? 'Incorporar equipo' : 'Quitar equipo');
+        inform(restored
+          ? 'Equipo recuperado con sus colaboradores, jornada, dedicación y duración previos.'
+          : checked
+            ? 'Equipo incorporado. Asigna tareas desde Por fases y módulos antes de aprobar.'
+            : 'Equipo sin tareas retirado de esta cotización.');
+      } catch (cause) {
+        reportError(cause instanceof Error ? cause.message :
+          'El equipo no puede recuperarse automáticamente. Usa Deshacer.');
+      }
+      return;
+    }
+    if (restored) {
+      updateDraft({ teams: restored.draft.teams, phases: restored.draft.phases },
+        'Recuperar equipo desde historial');
+      inform(restored.recoveredHours
+        ? 'Equipo y sus HH originales restaurados sin alterar otros campos.'
+        : 'Se recuperó la dotación del equipo. Las HH anteriores no se repusieron porque la planificación cambió; usa Deshacer si necesitas el estado exacto.');
       return;
     }
     updateDraft(checked
@@ -603,11 +678,60 @@ export function QuotationWorkspacePage() {
       : { teams: teamRows.filter((item) => item.teamId !== teamId),
           phases: phaseRows.map((phase) => ({ ...phase,
             teamHours: phase.teamHours.filter((item) => item.teamId !== teamId),
-          })) });
+          })) }, checked ? 'Incorporar equipo' : 'Quitar equipo');
+  };
+  const importEdtExcel = async (file?: File) => {
+    if (!file) return;
+    if (!selected || !form || !project || !editable || !form.draft.aiPoc?.edt) {
+      reportError('Selecciona una cotización IA editable antes de importar.');
+      return;
+    }
+    if (commercialDirty || saveDraft.isPending || edtImporting) {
+      reportError('Guarda o descarta los cambios antes de importar el Excel consolidado.');
+      return;
+    }
+    setEdtImporting(true);
+    try {
+      const version = { ...selected, draft: form.draft };
+      const preview = await readQuotationEdtRoundtripExcel(file, {
+        project, version, teamNames: teamById,
+      });
+      setEdtImportPreview(preview);
+      inform(preview.changes.length
+        ? 'Excel validado. Revisa las diferencias antes de aplicar.'
+        : 'Excel validado; no se detectaron cambios en la EDT.');
+    } catch (error) {
+      reportError(error instanceof Error ? error.message :
+        'No fue posible validar el Excel consolidado.');
+    } finally {
+      setEdtImporting(false);
+    }
+  };
+  const applyImportedEdt = () => {
+    const preview = edtImportPreview;
+    if (!preview || !form || !selected || !editable ||
+        dirty || commercialDirty || saveDraft.isPending ||
+        form.draft !== preview.sourceDraft ||
+        selected.id !== preview.versionId || selected.revision !== preview.revision) {
+      setEdtImportPreview(null);
+      reportError('La cotización cambió desde que se leyó el Excel. ' +
+        'Guarda o descarta los ajustes y vuelve a importar.');
+      return;
+    }
+    if (!preview.changes.length) {
+      setEdtImportPreview(null);
+      return;
+    }
+    // Resultado completo ya validado: un solo cambio en el historial I6.
+    change((current) => ({ ...current, draft: preview.nextDraft }),
+      'Importar diferencias EDT del Excel consolidado');
+    setEdtImportPreview(null);
+    inform(preview.changes.length + ' diferencias aplicadas al borrador. ' +
+      'Revisa la EDT y pulsa Guardar ajustes para persistir.');
   };
   const exportQuotation = async (format: 'pptx' | 'xlsx') => {
     if (!project || !selected || exporting) return;
-    if (dirty) {
+    if (commercialDirty) {
       reportError('Guarda o descarta los cambios antes de exportar la versión.');
       return;
     }
@@ -643,17 +767,41 @@ export function QuotationWorkspacePage() {
           <div className={styles.projectHeading}>
             <h1 className={styles.projectTitle}>{project.name}</h1>
             {selected && (
-              <DropdownMenu align="right"
-                trigger={({ onClick, open }) => (
-                  <Button variant="outline" size="sm" onClick={onClick}
-                    disabled={Boolean(exporting)} loading={Boolean(exporting)}
-                    aria-haspopup="menu" aria-expanded={open}>Exportar ▾</Button>
+              <div className={styles.headingActions}>
+                {editable && selected.draft.aiPoc?.edt && (
+                  <>
+                    <input ref={edtFileInput} type="file" hidden
+                      accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      aria-label="Seleccionar Excel EDT consolidado"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        void importEdtExcel(file);
+                      }}/>
+                    <Button variant="outline" size="sm"
+                      onClick={() => edtFileInput.current?.click()}
+                      loading={edtImporting}
+                      disabled={edtImporting || saveDraft.isPending || commercialDirty || Boolean(exporting)}
+                      title={commercialDirty
+                        ? 'Guarda primero los ajustes de esta revisión.'
+                        : 'Importar Excel corporativo EDT de esta misma revisión, con vista previa.'}>
+                      Importar EDT (.xlsx)
+                    </Button>
+                  </>
                 )}
-                items={[
-                  { key: 'pptx', label: 'PowerPoint (.pptx)', onSelect: () => { void exportQuotation('pptx'); } },
-                  { key: 'xlsx', label: 'Excel (.xlsx)', onSelect: () => { void exportQuotation('xlsx'); } },
-                ]}
-              />
+                <DropdownMenu align="right"
+                  trigger={({ onClick, open }) => (
+                    <Button variant="outline" size="sm" onClick={onClick}
+                      disabled={Boolean(exporting || edtImporting)} loading={Boolean(exporting)}
+                      aria-haspopup="menu" aria-expanded={open}>Exportar ▾</Button>
+                  )}
+                  items={[
+                    { key: 'pptx', label: 'PowerPoint (.pptx)', onSelect: () => { void exportQuotation('pptx'); } },
+                    { key: 'xlsx', label: 'Excel (.xlsx)', onSelect: () => { void exportQuotation('xlsx'); } },
+                  ]}
+                />
+                <QuotationHelpTooltip topic="importExport"/>
+              </div>
             )}
           </div>
         )}
@@ -679,7 +827,25 @@ export function QuotationWorkspacePage() {
 
         {project && !quotationQuery.isLoading && !quotationQuery.error && (
           <div className={styles.layout}>
-            <section className={styles.main}>
+            <section className={styles.main}
+              onFocusCapture={(event) => {
+                const target = event.target;
+                const textInput = target instanceof HTMLTextAreaElement ||
+                  (target instanceof HTMLInputElement &&
+                    ['text', 'number', 'date', 'search', 'email', 'url', 'tel']
+                      .includes(target.type));
+                if (textInput && target instanceof HTMLElement) {
+                  // Solo la escritura se agrupa por sesión. Cada cambio de
+                  // checkbox mantiene un paso propio de Deshacer/Rehacer.
+                  typingGroup.current = 'field:' +
+                    (target.getAttribute('aria-label') || target.id ||
+                      target.getAttribute('name') || 'texto');
+                }
+              }}
+              onBlurCapture={() => {
+                typingGroup.current = null;
+                history.endGroup();
+              }}>
               <Card>
                 <div className={styles.identityHeading}>
                   <div>
@@ -713,6 +879,24 @@ export function QuotationWorkspacePage() {
                       onClick={() => void newVersion()}>En blanco</Button>
                   </>}
                 </div>
+                {selected && editable && (
+                  <div className={styles.historyActions} aria-label="Historial de cambios de la cotización">
+                    <Button variant="outline" size="sm" onClick={undoChange}
+                      disabled={saveDraft.isPending || !history.state.past.length}
+                      title={history.state.past.length
+                        ? 'Deshacer: ' + history.state.past[history.state.past.length - 1]!.label
+                        : 'No hay cambios anteriores'}>
+                      ↶ Deshacer cambios
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={redoChange}
+                      disabled={saveDraft.isPending || !history.state.future.length}
+                      title={history.state.future.length
+                        ? 'Rehacer: ' + history.state.future[0]!.label
+                        : 'No hay cambios para rehacer'}>
+                      ↷ Rehacer cambios
+                    </Button>
+                  </div>
+                )}
                 {selected && form && <>
                   <div className={styles.identityFields}>
                     <TextField label="Nombre de la versión" value={form.name} maxLength={200} disabled={!editable}
@@ -745,7 +929,7 @@ export function QuotationWorkspacePage() {
                       version={selected}
                       adjusting={adjustingAiVersionId === selected.id}
                       editable={editable}
-                      dirty={dirty}
+                      dirty={commercialDirty}
                       saving={saveDraft.isPending}
                       accepting={lifecycle.acceptAi.isPending}
                       acceptedBy={recentAiAcceptance?.versionId === selected.id
@@ -760,15 +944,18 @@ export function QuotationWorkspacePage() {
                     selected.revision > 1 && (
                     <div className={styles.aiAcceptanceAction}>
                       <span>Propuesta IA pendiente de aceptación.</span>
-                      <Button size="sm" variant="secondary"
-                        disabled={!editable || dirty}
-                        loading={lifecycle.acceptAi.isPending}
-                        title={dirty
-                          ? 'Guarda o descarta los cambios antes de aceptar la propuesta.'
-                          : aiAcceptBlockReason ?? 'Aceptar la propuesta IA guardada, sin aprobar al cliente.'}
-                        onClick={() => void acceptAiProposal()}>
-                        Usar tal cual
-                      </Button>
+                      <div className={styles.aiAcceptanceControls}>
+                        <Button size="sm" variant="secondary"
+                          disabled={!editable || dirty}
+                          loading={lifecycle.acceptAi.isPending}
+                          title={dirty
+                            ? 'Guarda o descarta los cambios antes de aceptar la propuesta.'
+                            : aiAcceptBlockReason ?? 'Aceptar la propuesta IA guardada, sin aprobar al cliente.'}
+                          onClick={() => void acceptAiProposal()}>
+                          Usar tal cual
+                        </Button>
+                        <QuotationHelpTooltip topic="aiAcceptance"/>
+                      </div>
                     </div>
                   )}
                 </>}
@@ -786,11 +973,13 @@ export function QuotationWorkspacePage() {
                     />
                   )}
                   <Card>
-                     <div className={styles.cardTitle}><h2>Valor HH del proyecto</h2></div>
+                     <div className={styles.cardTitle}>
+                      <h2><QuotationHelpLabel topic="pricing">Valor HH del proyecto</QuotationHelpLabel></h2>
+                    </div>
                      <div className={styles.priceGrid}>
-                       <TextField label="Valor HH" type="number" min={0} step="0.0001" placeholder="Ej. 0,62"
-                         value={form.hourlyRate ?? ''} disabled={!editable}
-                         onChange={(e) => change((current) => ({ ...current, hourlyRate: e.target.value === '' ? null : numeric(e.target.value) }))} />
+                       <QuotationHourlyRateInput value={form.hourlyRate}
+                         disabled={!editable}
+                         onCommit={(hourlyRate) => change((current) => ({ ...current, hourlyRate }))} />
                        <Select label="Moneda" value={form.currency} disabled={!editable}
                          options={[{ value: 'UF', label: 'UF' }, { value: 'CLP', label: 'CLP' }, { value: 'USD', label: 'USD' }]}
                          onChange={(e) => change((current) => ({ ...current, currency: e.target.value as Form['currency'] }))} />
@@ -838,8 +1027,9 @@ export function QuotationWorkspacePage() {
                       resumen. La fuente es la EDT o las fases de la cotización,
                       no la opción de presentación «Por equipo». */}
                   <QuotationPhaseWorkspace
+                      key={selected.id}
                       commercialMode={form.draft.mode}
-                      historicalHours={form.draft.phaseZeroBillableHours ?? project?.phaseZeroHours ?? 0}
+                      historicalHours={visiblePhaseZeroHours}
                       draft={form.draft}
                       phases={phaseRows}
                       teams={teamRows}
@@ -854,6 +1044,7 @@ export function QuotationWorkspacePage() {
                       onAddTask={addCommercialTask}
                       onDeleteTask={removeCommercialTask}
                       onEditTaskName={editTaskName}
+                      onEditTaskDescription={editTaskDescription}
                       onImportTaskExcel={importTaskExcel}
                       onRemoveCommercialPhase={removeCommercialPhase}
                       onEditGroupHours={adjustEdtGroupHours}
@@ -964,16 +1155,15 @@ export function QuotationWorkspacePage() {
             <aside className={styles.sidebar}>
               <QuotationCommercialSummary
                 version={selected}
-                draft={form?.draft ?? null}
+                draft={displayDraft}
                 hourlyRate={form?.hourlyRate ?? null}
                 tax={form?.tax ?? 'iva19'}
                 currency={form?.currency ?? 'UF'}
                 teamNames={teamById}
-                historicalHours={selected?.status === 'draft'
-                  ? (form?.draft.phaseZeroBillableHours ?? project?.phaseZeroHours ?? 0)
-                  : (form?.draft.phaseZeroBillableHours ?? 0)}
+                historicalHours={visiblePhaseZeroHours}
+                historicalSyncPending={phaseZeroNeedsSave}
                 editable={editable}
-                dirty={dirty}
+                dirty={commercialDirty}
                 saving={saveDraft.isPending}
                 onSave={() => void save()}
                 actions={selected && project ? (
@@ -981,7 +1171,8 @@ export function QuotationWorkspacePage() {
                     key={selected.id}
                     project={project} version={selected}
                     quotation={quotation ?? null}
-                    canOperate={mayWrite} hasUnsavedChanges={dirty}
+                    canOperate={mayWrite} hasUnsavedChanges={commercialDirty}
+                    historicalHoursChanged={phaseZeroLockedMismatch}
                     embedded showAiAcceptance={false}
                   />
                 ) : null}
@@ -991,11 +1182,12 @@ export function QuotationWorkspacePage() {
           </div>
         )}
         <QuotationDraftSaveBar
-          visible={editable && (dirty || (adjustingAiVersionId === selected?.id &&
+          visible={editable && (commercialDirty || (adjustingAiVersionId === selected?.id &&
             selected?.aiReviewStatus === 'pending' && selected?.origin === 'ai'))}
-          dirty={dirty}
+          dirty={commercialDirty}
           saving={saveDraft.isPending}
           fromAi={Boolean(selected?.draft.aiPoc)}
+          discardable={dirty}
           onDiscard={discardChanges}
           onSave={() => void save()}
         />
@@ -1015,6 +1207,11 @@ export function QuotationWorkspacePage() {
               }}/>
           )}
         </Modal>
+        <QuotationEdtImportPreviewDialog
+          preview={edtImportPreview}
+          onCancel={() => setEdtImportPreview(null)}
+          onApply={applyImportedEdt}
+        />
         <QuotationHoursRedistributionDialog
           preview={hourPreview}
           teamName={hourPreview ? teamById.get(hourPreview.teamKey) ??

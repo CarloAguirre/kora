@@ -1,5 +1,10 @@
 import * as XLSX from 'xlsx';
 import type { quotationExportModel } from './quotation-export';
+import {
+  KORA_EDT_METADATA_NAMES, quotationExcelHeaders, quotationExcelIdentity,
+  quotationExcelRoleColumn, quotationExcelRoleSlots,
+  type QuotationExcelIdentity,
+} from './quotation-excel-roundtrip-layout';
 
 type Model = ReturnType<typeof quotationExportModel>;
 type CellValue = string | number | null | undefined;
@@ -133,6 +138,13 @@ export function patchStyledTableSheet(xml: string, spec: SheetSpec): string {
     rows.push(row);
   }
   data.replaceChildren(...rows);
+  // La plantilla original trae un <dimension> fijo (Zurich). Si la EDT
+  // exportada tiene más filas, Excel/SheetJS deben poder leerlas todas.
+  const dimension = doc.getElementsByTagNameNS(NS, 'dimension')[0];
+  if (dimension) {
+    const lastColumn = col(Math.max(0, spec.headers.length - 1));
+    dimension.setAttribute('ref', 'A1:' + lastColumn + (4 + spec.data.length));
+  }
   // Antiguas fórmulas de Zurich, rangos fijos y reglas condicionales se
   // eliminan al reemplazar las filas. Evitar rangos obsoletos.
   for (const section of Array.from(doc.documentElement.children)) {
@@ -164,7 +176,7 @@ function patchSummary(xml: string, model: Model): string {
     const hours = draft.mode === 'phases'
       ? draft.phases.reduce((sum,p) => sum + (p.teamHours.find((r) => r.teamId === t.teamId)?.hours ?? 0),0)
       : t.collaborators * (t.unit === 'day' ? t.duration / 5 : t.duration) *
-        t.hoursPerWeek * t.dedicationPercent / 100;
+        t.hoursPerWeek;
     groups.set(model.team(t.teamId), (groups.get(model.team(t.teamId)) ?? 0) + hours);
   }
   const groupDisplay = [...groups].sort((a,b) => b[1] - a[1]);
@@ -206,7 +218,33 @@ function patchSummary(xml: string, model: Model): string {
   set(22, 0, 'Reserva técnica: ' + reserve + ' HH registradas por separado. No duplicar esfuerzo comercial.');
   return serial(doc);
 }
-function workbookNames(cfb: TemplateArchive, keep: Set<string>): void {
+/** Identificadores de revisión en nombres definidos ocultos del libro.
+ * No añaden hojas ni modifican el formato visual corporativo.
+ */
+export function addQuotationExcelIdentityNames(work: Document, identity: QuotationExcelIdentity): void {
+  const list = work.getElementsByTagNameNS(NS, 'sheets')[0];
+  if (!list) throw new Error('Libro corporativo sin hojas.');
+  work.getElementsByTagNameNS(NS, 'definedNames')[0]?.remove();
+  const metadata = el(work, 'definedNames');
+  const values: Record<keyof typeof KORA_EDT_METADATA_NAMES, string> = {
+    schema: identity.schema,
+    versionId: identity.versionId,
+    revision: String(identity.revision),
+    sheets: identity.sheets.join('|'),
+    fingerprint: identity.fingerprint,
+    rowCount: String(identity.rowCount),
+  };
+  for (const key of Object.keys(KORA_EDT_METADATA_NAMES) as
+      Array<keyof typeof KORA_EDT_METADATA_NAMES>) {
+    const field = el(work, 'definedName');
+    field.setAttribute('name', KORA_EDT_METADATA_NAMES[key]);
+    field.setAttribute('hidden', '1');
+    field.textContent = '"' + values[key].replace(/"/g, '""') + '"';
+    metadata.appendChild(field);
+  }
+  list.parentNode?.insertBefore(metadata, list.nextSibling);
+}
+function workbookNames(cfb: TemplateArchive, keep: Set<string>, identity: QuotationExcelIdentity): void {
   const work = readXml(cfb, 'xl/workbook.xml');
   const rels = readXml(cfb, 'xl/_rels/workbook.xml.rels');
   const list = work.getElementsByTagNameNS(NS, 'sheets')[0];
@@ -229,8 +267,7 @@ function workbookNames(cfb: TemplateArchive, keep: Set<string>): void {
   // Resumen se presenta primero, como en una EDT ejecutiva.
   const summary = Array.from(list.children).find((s) => s.getAttribute('name') === 'Resumen');
   if (summary) list.insertBefore(summary, list.firstChild);
-  const defined = work.getElementsByTagNameNS(NS,'definedNames')[0];
-  defined?.remove(); // zonas impresas antiguas de Zurich
+  addQuotationExcelIdentityNames(work, identity);
   const calc = work.getElementsByTagNameNS(NS,'calcPr')[0];
   if (calc) calc.setAttribute('fullCalcOnLoad','1');
   writeXml(cfb,'xl/workbook.xml',work);
@@ -247,12 +284,8 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
   const out = new Map<string,SheetSpec>();
   const base = model.projectName + ' | ';
   const roles = [...new Set(details.map((row)=>row.role))];
-  const roleSlots = roles.length > 5
-    ? [...roles.slice(0,4),'Otros perfiles'] : roles;
-  const roleColumn = (role: string) => {
-    const index = roleSlots.indexOf(role);
-    return index >= 0 ? index : 4;
-  };
+  const roleSlots = quotationExcelRoleSlots(roles);
+  const roleColumn = (role: string) => quotationExcelRoleColumn(role, roleSlots) - 9;
   const modules = grouped(details.map((row) => [row.module,row.hours]));
   const actualTotal = round(details.reduce((sum,row)=>sum+row.hours,0));
   if (details.length && Math.abs(actualTotal-version.totalHours)>0.011) {
@@ -270,8 +303,7 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
     });
     out.set('EDT_Detalle',{
       title:base+'EDT de actividades',subtitle:'Actividades WBS × perfil; HH de la cotización vigente, sin duplicar esfuerzo.',
-      headers:['WBS','Tramo','Fase','Módulo','Submódulo','Actividad / entregable','Fuente',
-        'Perfil','Equipo Kora',...Array.from({length:5},(_,i)=>roleSlots[i]??'—'),'HH base','Descripción específica'],
+      headers: quotationExcelHeaders(details),
       data:list,
     });
     out.set('Resumen_Modulos',{
@@ -302,7 +334,7 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
     const hh = draft.mode==='phases' ?
       draft.phases.reduce((a,p)=>a+(p.teamHours.find(t=>t.teamId===team.teamId)?.hours??0),0) :
       team.collaborators*(team.unit==='day'?team.duration/5:team.duration)*
-      team.hoursPerWeek*team.dedicationPercent/100;
+      team.hoursPerWeek;
     groups.set(team.teamId,{id:team.teamId,count:team.collaborators,hours:hh});
   }
   const teamRows=[...groups].map(([key,g])=>{
@@ -388,6 +420,10 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
   });
   return out;
 }
+/** Hojas que esta versión debe conservar tras exportar la plantilla corporativa. */
+export function quotationCorporateSheetNames(model: Model): string[] {
+  return ['Resumen', ...buildSpecs(model).keys()].sort();
+}
 export function patchFormattedQuotationTemplate(
   bytes: Uint8Array, model: Model,
 ): Uint8Array {
@@ -415,7 +451,7 @@ export function patchFormattedQuotationTemplate(
       writeXml(cfb,path,doc);
     }
   }
-  workbookNames(cfb,keep);
+  workbookNames(cfb, keep, quotationExcelIdentity(model.version, model.details, keep));
   // Todas las celdas exportadas son inlineStr o numéricas; el diccionario
   // histórico ya no debe contener documentos ni personas de Zurich.
   const shared=findFile(cfb,'xl/sharedStrings.xml');

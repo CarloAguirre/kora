@@ -26,6 +26,9 @@
 .identityHeading p{margin:0;font-size:11px;color:var(--kora-text-muted);line-height:1.5}
 .versions{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:3px 0 12px}
 .versions .version{min-width:46px}
+.historyActions{display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;padding:0 0 11px;margin:0 0 4px;
+  border-bottom:1px solid var(--kora-border-subtle)}
+
 .identityFields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(105px,.65fr);align-items:end;gap:10px;padding:8px 0 0;border-top:1px solid var(--kora-border-subtle)}
 .readonlyField,.statusField{min-height:58px;display:grid;align-content:start;gap:7px;min-width:0}
 .readonlyField>span,.statusField>span{font-size:11px;color:var(--kora-text-muted)}
@@ -87,6 +90,11 @@
 /* Exportación: acción secundaria en la cabecera, UI kit sin estilos paralelos. */
 .projectHeading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .projectHeading .projectTitle{margin:3px 0 0}
+.headingActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:100%}
+.headingActions input[type=file]{display:none}
+
 
 /* Acción compacta de aceptación después de guardar los ajustes de una cotización IA. */
 .aiAcceptanceAction{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;padding:10px 12px;border:1px solid var(--kora-border-subtle);border-radius:var(--kora-radius-input);background:var(--kora-surface-alt);font-size:12px;color:var(--kora-text-muted)}
+.aiAcceptanceControls{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;margin-left:auto}
+.aiAcceptanceControls>button{flex:0 0 auto}

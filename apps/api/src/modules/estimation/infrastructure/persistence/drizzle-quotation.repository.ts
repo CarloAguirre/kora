@@ -34,6 +34,7 @@ import {
   type QuotationTeamCatalogEntry,
   type UpdateQuotationDraftInput,
   soldHoursAreCommercialEstimate,
+  quotationPhaseZeroHasChanged,
 } from '@kora/contracts';
 import { DATABASE } from '../../../../shared/infrastructure/database/database.module';
 import { calculateQuotation } from '../../domain/quotation-math';
@@ -183,6 +184,10 @@ export class DrizzleQuotationRepository implements QuotationRepository {
     const rows = await this.db.select().from(quotationVersions)
       .where(eq(quotationVersions.quotationId, quotation.id)).orderBy(asc(quotationVersions.versionNumber));
     const ids = rows.map((row) => row.id);
+    // No reescribir versiones comerciales: exponer por separado el consumo
+    // real aprobado para que el borrador muestre su Fase 0 actualizada.
+    const [consumption] = await this.db.select({ usedHours: projects.usedHours })
+      .from(projects).where(and(eq(projects.id, projectId), isNull(projects.deletedAt))).limit(1);
     const [transfer] = ids.length ? await this.db.select({
       versionId: quotationEvents.versionId,
       occurredAt: quotationEvents.occurredAt,
@@ -191,6 +196,7 @@ export class DrizzleQuotationRepository implements QuotationRepository {
       eq(quotationEvents.action, 'quotation_transferred'),
     )).orderBy(desc(quotationEvents.occurredAt)).limit(1) : [];
     return { ...quotation, versions: rows.map(toVersion),
+      currentPhaseZeroHours: consumption ? Number(consumption.usedHours) : 0,
       transferredVersionId: transfer?.versionId ?? null,
       transferredAt: transfer?.occurredAt.toISOString() ?? null };
   }
@@ -469,15 +475,10 @@ export class DrizzleQuotationRepository implements QuotationRepository {
         tax = source.tax as typeof tax;
         origin = 'copy';
       }
-      // Para nuevas versiones del mismo proyecto conservar una foto ya fijada.
-      // Al copiar desde otro proyecto se reemplaza por su consumo propio.
-      draft = {
-        ...draft,
-        phaseZeroBillableHours: input.sourceVersionId &&
-          (input.sourceProjectId ?? projectId) === projectId &&
-          draft.phaseZeroBillableHours !== undefined
-          ? draft.phaseZeroBillableHours : Number(pricingProject.usedHours),
-      };
+      // Cada NUEVO borrador parte de las HH realmente aprobadas AHORA.
+      // No copiar una fotografía histórica de otra revisión; al enviar/aprobar
+      // se bloquea esa foto hasta la siguiente aprobación explícita.
+      draft = { ...draft, phaseZeroBillableHours: Number(pricingProject.usedHours) };
       const totals = calculateQuotation(draft, hourlyRate, tax);
       const next = (last?.versionNumber ?? 0) + 1;
       const [created] = await tx.insert(quotationVersions).values({
@@ -883,6 +884,8 @@ export class DrizzleQuotationRepository implements QuotationRepository {
   async markSent(projectId: string, versionId: string, userId: string,
     input: QuotationRevisionActionInput): Promise<QuotationVersion> {
     return this.db.transaction(async (tx) => {
+      // Mismo orden de locks que aprobar y traspasar: proyecto -> versión.
+      await tx.execute(sql`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`);
       await tx.execute(sql`SELECT id FROM quotation_versions WHERE id = ${versionId} FOR UPDATE`);
       const [qv] = await tx.select().from(quotationVersions)
         .innerJoin(projectQuotations, eq(quotationVersions.quotationId, projectQuotations.id))
@@ -893,6 +896,15 @@ export class DrizzleQuotationRepository implements QuotationRepository {
       if (current.status !== 'draft' || current.revision !== input.revision) {
         throw new ConflictException('Solo se envían borradores en la revisión vigente.');
       }
+      const [pricingProject] = await tx.select({ usedHours: projects.usedHours })
+        .from(projects).where(and(eq(projects.id, projectId), isNull(projects.deletedAt))).limit(1);
+      if (!pricingProject) throw new NotFoundException('Proyecto no disponible.');
+      if (quotationPhaseZeroHasChanged(
+        quotationDraftDataSchema.parse(current.draft).phaseZeroBillableHours,
+        Number(pricingProject.usedHours),
+      )) throw new ConflictException(
+        'Las HH aprobadas de levantamiento cambiaron. Guarda el borrador actualizado antes de registrar el envío.',
+      );
       validateCommercial(() => assertQuotationReadyForClient(toVersion(current)));
       if (process.env.NODE_ENV === 'production' &&
           quotationDraftDataSchema.parse(current.draft).aiPoc?.source === 'kdm_demo') {
@@ -918,7 +930,7 @@ export class DrizzleQuotationRepository implements QuotationRepository {
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`);
       const [project] = await tx.select({ id: projects.id, type: projects.type,
-        status: projects.status }).from(projects).where(and(
+        status: projects.status, usedHours: projects.usedHours }).from(projects).where(and(
         eq(projects.id, projectId), isNull(projects.deletedAt),
       )).limit(1);
       if (!project || project.type !== 'development') throw new NotFoundException('Proyecto no disponible.');
@@ -941,6 +953,14 @@ export class DrizzleQuotationRepository implements QuotationRepository {
       validateCommercial(() => assertDirectClientApprovalAcknowledged(
         current.status as 'draft' | 'sent', input.confirmWithoutSend,
       ));
+      if (quotationPhaseZeroHasChanged(
+        quotationDraftDataSchema.parse(current.draft).phaseZeroBillableHours,
+        Number(project.usedHours),
+      )) throw new ConflictException(
+        current.status === 'sent'
+          ? 'Las HH aprobadas cambiaron desde el envío. Crea una nueva versión, revísala y registra su aprobación.'
+          : 'Las HH aprobadas de levantamiento cambiaron. Guarda el borrador antes de aprobarlo.',
+      );
       validateCommercial(() => assertQuotationReadyForClient(toVersion(current)));
       if (process.env.NODE_ENV === 'production' &&
           quotationDraftDataSchema.parse(current.draft).aiPoc?.source === 'kdm_demo') {
@@ -1068,6 +1088,12 @@ export class DrizzleQuotationRepository implements QuotationRepository {
         );
       }
       const draft = quotationDraftDataSchema.parse(version.draft);
+      if (quotationPhaseZeroHasChanged(draft.phaseZeroBillableHours, Number(project.usedHours))) {
+        throw new ConflictException(
+          'Se aprobaron o ajustaron HH de levantamiento después de la aprobación comercial. ' +
+          'Crea una nueva versión con el consumo actual, obtén su aprobación y vuelve a intentar el traspaso.',
+        );
+      }
       if (draft.aiPoc?.edt && draft.analysisProjectionStatus === 'modified') {
         throw new ConflictException(
           'Se modificaron las HH de la EDT IA original. Primero concilia tareas y fases ' +
@@ -1288,6 +1314,9 @@ export class DrizzleQuotationRepository implements QuotationRepository {
       .where(eq(projectQuotations.projectId, projectId)).limit(1);
     if (!quotation) return null;
     return this.db.transaction(async (tx) => {
+      // Evitar que una aprobación de HH concurrente cambie used_hours durante
+      // el cálculo; mantener el mismo orden de locks que el traspaso.
+      await tx.execute(sql`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`);
       await tx.execute(sql`SELECT id FROM quotation_versions WHERE id = ${versionId} FOR UPDATE`);
       const [currentRow] = await tx.select({
         draft: quotationVersions.draft,
@@ -1310,9 +1339,9 @@ export class DrizzleQuotationRepository implements QuotationRepository {
         'La versión ya generó planificación. Crea una nueva cotización para cambiarla.',
       );
       const savedDraft = quotationDraftDataSchema.parse(currentRow.draft);
-      // El cliente no puede editar el precio histórico. Las versiones anteriores
-      // a Fase 0 fijan su foto por primera vez al guardarse; de ahí en adelante
-      // permanecerá congelada en el JSON de la cotización.
+      // La Fase 0 es dinámica MIENTRAS sea borrador: la API toma siempre
+      // el consumo aprobado actual (nunca el número editable del cliente).
+      // Enviadas/aprobadas no admiten updateDraft y conservan su precio.
       const [pricingProject] = await tx.select({ usedHours: projects.usedHours })
         .from(projects).where(and(eq(projects.id, projectId), isNull(projects.deletedAt))).limit(1);
       if (!pricingProject) throw new NotFoundException('Proyecto no disponible.');
@@ -1321,7 +1350,7 @@ export class DrizzleQuotationRepository implements QuotationRepository {
         validatePocDraftIntegrity(savedDraft, input.draft);
         draft = reconcileQuotationAnalysis(savedDraft, input.draft);
         draft = { ...draft,
-          phaseZeroBillableHours: savedDraft.phaseZeroBillableHours ?? Number(pricingProject.usedHours),
+          phaseZeroBillableHours: Number(pricingProject.usedHours),
         };
       } catch (error) {
         if (error instanceof QuotationAnalysisIntegrityError || error instanceof Error) {

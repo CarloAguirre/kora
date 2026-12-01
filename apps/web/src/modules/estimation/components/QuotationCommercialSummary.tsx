@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { effectiveQuotationEdt, quotationEdtAssignments, type QuotationDraftData, type QuotationVersion } from '@kora/contracts';
 import { Card } from '@/shared/components/ui/Card';
 import { quotationTeamColor } from './quotation-team-colors';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import styles from './QuotationCommercialSummary.module.css';
 
 type TeamHours = { teamId: string; name: string; hours: number; color: string };
@@ -17,7 +18,7 @@ function preview(draft: QuotationDraftData, rate: number | null, tax: 'iva19' | 
     teamId: team.teamId,
     hours: draft.mode === 'team'
       ? team.collaborators * (team.unit === 'day' ? team.duration / 5 : team.duration) *
-        team.hoursPerWeek * team.dedicationPercent / 100
+        team.hoursPerWeek
       : draft.phases.reduce((sum, phase) =>
         sum + phase.teamHours.filter((row) => row.teamId === team.teamId && active.has(row.teamId))
           .reduce((acc, row) => acc + row.hours, 0), 0),
@@ -48,7 +49,8 @@ function durationLabel(draft: QuotationDraftData) {
 }
 
 export function QuotationCommercialSummary({
-  version, draft, hourlyRate, currency, tax, teamNames, historicalHours = 0, dirty, actions,
+  version, draft, hourlyRate, currency, tax, teamNames, historicalHours = 0,
+  historicalSyncPending = false, dirty, actions,
 }: {
   version: QuotationVersion | null;
   draft: QuotationDraftData | null;
@@ -58,6 +60,8 @@ export function QuotationCommercialSummary({
   teamNames: ReadonlyMap<string, string>;
   /** Valor de lectura para versiones antiguas sin foto histórica persistida. */
   historicalHours?: number;
+  /** Consumo aprobado más reciente, aún pendiente de guardar en esta revisión. */
+  historicalSyncPending?: boolean;
   editable: boolean;
   dirty: boolean;
   saving: boolean;
@@ -109,23 +113,27 @@ export function QuotationCommercialSummary({
     <Card>
       <section className={styles.summary} aria-label="Resumen comercial de cotización">
         <div className={styles.topLine}>
-          <span>Horas totales del proyecto</span>
+          <QuotationHelpLabel topic="summaryHours">Horas totales del proyecto</QuotationHelpLabel>
           {dirty && <span className={styles.unsaved}>Sin guardar</span>}
         </div>
         <div className={styles.bigNumber}>{fmt(hoursShown)}<small> hh</small></div>
+        {historicalSyncPending && <p role="status" className={styles.warning}>
+          Se actualizaron las HH aprobadas de levantamiento (Fase 0).
+          Guarda esta versión para consolidar su nuevo valor comercial.
+        </p>}
         {numbers.historicalHours > 0 && (
           <div className={styles.billableBreakdown} aria-label="Desglose de HH cobrables">
-            <div><span>Fase 0 · Levantamiento ya consumido</span><strong>{fmt(numbers.historicalHours)} HH</strong></div>
-            <div><span>Fases futuras · Trabajo estimado</span><strong>{fmt(futureHoursShown)} HH</strong></div>
+            <div><QuotationHelpLabel topic="phaseZero">Fase 0 · Levantamiento ya consumido</QuotationHelpLabel><strong>{fmt(numbers.historicalHours)} HH</strong></div>
+            <div><QuotationHelpLabel topic="teamHours">Fases futuras · Trabajo estimado</QuotationHelpLabel><strong>{fmt(futureHoursShown)} HH</strong></div>
             <small>Las HH de Fase 0 se cobran una sola vez y no se vuelven a planificar.</small>
           </div>
         )}
         <p className={styles.duration}>{duration}</p>
         <div className={styles.money}>
-          <div><span>Neto</span>
+          <div><QuotationHelpLabel topic="net">Neto</QuotationHelpLabel>
             <strong>{displayAmount(referenceOnly ? null : numbers.netAmount)}</strong></div>
-          <div><span>{tax === 'exempt' ? 'Total exento' :
-            tax === 'iva19' ? 'Total con IVA' : 'Total con IGV'}</span>
+          <div><QuotationHelpLabel topic="taxes">{tax === 'exempt' ? 'Total exento' :
+            tax === 'iva19' ? 'Total con IVA' : 'Total con IGV'}</QuotationHelpLabel>
             <strong>{displayAmount(referenceOnly ? null : numbers.totalAmount)}</strong></div>
         </div>
         {recurringMonthly > 0 && <p className={styles.recurring}>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { quotationDraftDataSchema, quotationReferenceEdtSchema } from '@kora/contracts';
 import {
   QuotationPhaseWorkspace, referenceTasksForPhase, referencePhasesFromEdt,
@@ -73,7 +73,7 @@ const callbacks = {
   onEditTaskHours: vi.fn(), onEditTaskFixed: vi.fn(), onEditTaskTeam: vi.fn(),
   onEditGroupHours: vi.fn(), onEditStage: vi.fn(), onOpenRoleMapping: vi.fn(),
   onAddTask: vi.fn(), onDeleteTask: vi.fn(),
-  onEditTaskName: vi.fn(),
+  onEditTaskName: vi.fn(), onEditTaskDescription: vi.fn(),
   onImportTaskExcel: vi.fn().mockResolvedValue(undefined),
   onRemoveCommercialPhase: vi.fn(),
 };
@@ -88,12 +88,28 @@ function renderEditor(custom = draft, historicalHours = 0) {
 afterEach(() => vi.clearAllMocks());
 
 describe('Cotización HTML v5 · fases y tareas', () => {
+  it('ofrece ayuda sobre Fase 0, semanas relativas y tareas WBS×perfil', () => {
+    renderEditor(mappedDraft, 18.5);
+    const phaseHelp = screen.getByRole('button', { name: 'Ayuda: Fase 0: levantamiento aprobado' });
+    fireEvent.focus(phaseHelp);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('no se agregan a las HH');
+    fireEvent.blur(phaseHelp);
+    expect(screen.getByRole('button', { name: 'Ayuda: Semanas relativas' }))
+      .toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Ayuda: Actividad WBS × perfil',
+      hidden: true }).length).toBeGreaterThan(0);
+  });
+
+
   it('muestra Fase 0 con HH históricas sin permitir editar ni sumar a la EDT', () => {
     renderEditor(mappedDraft, 18.5);
     const phase0 = screen.getByRole('region', { name: 'Fase 0 · Prospecto y levantamiento' });
     expect(phase0).toHaveTextContent('18,5 HH consumidas');
     expect(phase0).toHaveTextContent('Solo lectura');
-    expect(phase0.querySelectorAll('input, button, select, textarea')).toHaveLength(0);
+    expect(phase0.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(within(phase0).getByRole('button', {
+      name: 'Ayuda: Fase 0: levantamiento aprobado',
+    })).toBeInTheDocument();
     expect(screen.getByText('15 HH · semanas 1 a 2')).toBeInTheDocument();
     expect(callbacks.onEditPhase).not.toHaveBeenCalled();
   });
@@ -107,7 +123,10 @@ describe('Cotización HTML v5 · fases y tareas', () => {
       onRemovePhase={callbacks.onRemovePhase} />);
     const phase0 = screen.getByRole('region', { name: 'Fase 0 · Prospecto y levantamiento' });
     expect(phase0).toHaveTextContent('0 HH consumidas');
-    expect(phase0.querySelectorAll('input, button, select, textarea')).toHaveLength(0);
+    expect(phase0.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(within(phase0).getByRole('button', {
+      name: 'Ayuda: Fase 0: levantamiento aprobado',
+    })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Agregar fase/ })).not.toBeInTheDocument();
   });
 
@@ -166,10 +185,87 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(screen.queryByText(/Fase 1 la crea Kora/)).not.toBeInTheDocument();
   });
 
-  it('muestra grilla de cuatro columnas; solo equipos reales, HH editable y Fija real', () => {
+  it('muestra en el encabezado S1–S6 con marcas alineadas a una fase S3–S6', () => {
+    const manuallyPlanned = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [
+        { name: 'Diseño', startWeek: 1, durationWeeks: 2, teamHours: [] },
+        { name: 'Desarrollo', startWeek: 3, durationWeeks: 4, teamHours: [] },
+      ],
+    });
+    render(<QuotationPhaseWorkspace phases={manuallyPlanned.phases}
+      teams={manuallyPlanned.teams} teamNames={teams} editable
+      onEditPhase={callbacks.onEditPhase} onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const roadmap = screen.getByRole('region', { name: 'Roadmap preliminar por semanas' });
+    const header = within(roadmap).getByRole('group', {
+      name: 'Semanas relativas del roadmap',
+    });
+    expect(within(header).getAllByText(/^S[1-6]$/))
+      .toHaveLength(6);
+    const week3 = within(header).getByLabelText('Semana 3');
+    expect(week3).toHaveStyle({ left: (2 / 6 * 100) + '%' });
+    const track = within(roadmap).getByLabelText('Desarrollo, semanas 3 a 6');
+    const bar = track.children[1] as HTMLElement;
+    expect(bar).toHaveStyle({
+      left: (2 / 6 * 100) + '%',
+      width: (4 / 6 * 100) + '%',
+    });
+    // Guías verticales debajo del encabezado (S2 a S6).
+    expect(track.children[0]?.children).toHaveLength(5);
+  });
+
+  it('visualiza la última semana parcial sin mover ni estirar su barra', () => {
+    const partiallyPlanned = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [
+        { name: 'Entrega', startWeek: 3, durationWeeks: 1.5, teamHours: [] },
+      ],
+    });
+    render(<QuotationPhaseWorkspace phases={partiallyPlanned.phases}
+      teams={partiallyPlanned.teams} teamNames={teams} editable
+      onEditPhase={callbacks.onEditPhase} onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const header = screen.getByRole('group', { name: 'Semanas relativas del roadmap' });
+    expect(within(header).getAllByText(/^S[1-4]$/)).toHaveLength(4);
+    expect(within(header).getByLabelText('Semana 4'))
+      .toHaveStyle({ left: (3 / 3.5 * 100) + '%' });
+    const track = screen.getByLabelText('Entrega, semanas 3 a 3.5');
+    expect(track.children[1]).toHaveStyle({
+      left: (2 / 3.5 * 100) + '%',
+      width: (1.5 / 3.5 * 100) + '%',
+    });
+  });
+
+  it('actualiza las semanas del encabezado al cambiar la planificación', () => {
+    const initial = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [{ name: 'Construcción', startWeek: 1, durationWeeks: 6, teamHours: [] }],
+    });
+    const props = {
+      teams: initial.teams, teamNames: teams, editable: true,
+      onEditPhase: callbacks.onEditPhase, onAddPhase: callbacks.onAddPhase,
+      onRemovePhase: callbacks.onRemovePhase,
+    };
+    const { rerender } = render(<QuotationPhaseWorkspace phases={initial.phases} {...props}/>);
+    const header = screen.getByRole('group', { name: 'Semanas relativas del roadmap' });
+    expect(within(header).getByLabelText('Semana 6')).toBeInTheDocument();
+    rerender(<QuotationPhaseWorkspace phases={[
+      { name: 'Construcción', startWeek: 1, durationWeeks: 3, teamHours: [] },
+    ]} {...props}/>);
+    expect(within(header).queryByLabelText('Semana 6')).not.toBeInTheDocument();
+    expect(within(header).getByLabelText('Semana 3')).toBeInTheDocument();
+  });
+
+  it('muestra grilla de seis columnas con descripción, equipos reales, HH y Fija', () => {
     renderEditor(mappedDraft);
     expect(screen.getAllByText('Tarea')).toHaveLength(2);
+    expect(screen.getAllByText('Descripción detallada')).toHaveLength(2);
     expect(screen.getAllByText('Equipo')).toHaveLength(2);
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Fullstack' }))
+      .toHaveValue('Servicio SOAP');
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Tester' }))
+      .toHaveValue('Servicio SOAP');
     expect(screen.getAllByText('Fija')).toHaveLength(2);
     expect(screen.queryByText('Perfil requerido: Fullstack')).not.toBeInTheDocument();
     expect(screen.queryByText('Descripción y referencias')).not.toBeInTheDocument();
@@ -180,9 +276,70 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(callbacks.onEditTaskTeam).toHaveBeenCalledWith('T01.01', 'Fullstack', dev);
     fireEvent.click(screen.getByLabelText('Fija para T01.01 · Fullstack'));
     expect(callbacks.onEditTaskFixed).toHaveBeenCalledWith('T01.01', 'Fullstack', true);
-    fireEvent.change(screen.getByLabelText('HH de T01.01 · Fullstack'),
-      { target: { value: '15.5' } });
+    const taskHours = screen.getByLabelText('HH de T01.01 · Fullstack');
+    fireEvent.change(taskHours, { target: { value: '' } });
+    expect(taskHours).toHaveValue('');
+    fireEvent.change(taskHours, { target: { value: '15,5' } });
+    expect(callbacks.onEditTaskHours).not.toHaveBeenCalled();
+    fireEvent.blur(taskHours);
     expect(callbacks.onEditTaskHours).toHaveBeenCalledWith('T01.01', 'Fullstack', 15.5);
+  });
+
+  it('permite editar la descripción por perfil desde la tabla sin alterar horas', () => {
+    renderEditor(mappedDraft);
+    const fullstack = screen.getByRole('textbox', {
+      name: 'Descripción de T01.01 · Fullstack',
+    });
+    fireEvent.focus(fullstack);
+    fireEvent.change(fullstack, { target: {
+      value: 'Implementar endpoints SOAP y mapear errores de integración.',
+    } });
+    expect(callbacks.onEditTaskDescription).not.toHaveBeenCalled();
+    fireEvent.blur(fullstack);
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledOnce();
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledWith(
+      'T01.01', 'Fullstack',
+      'Implementar endpoints SOAP y mapear errores de integración.');
+    expect(callbacks.onEditTaskHours).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Tester' }))
+      .toHaveValue('Servicio SOAP');
+  });
+
+  it('tareas comerciales nuevas tienen columna de descripción y las cerradas son solo lectura', () => {
+    const added = quotationDraftDataSchema.parse({
+      ...mappedDraft,
+      edtCommercialTasks: [{
+        wbs: 'KT-0777e456-fd76-445e-83f1-afc25061c105',
+        stageCode: 'T01', name: 'Documentar APIs', description: 'Guía técnica y manual',
+        teamId: dev, hours: 2, fixed: false,
+      }],
+    });
+    renderEditor(added);
+    const field = screen.getByRole('textbox', {
+      name: 'Descripción de KT-0777e456-fd76-445e-83f1-afc25061c105 · Tarea comercial',
+    });
+    expect(field).toHaveValue('Guía técnica y manual');
+    fireEvent.change(field, { target: { value: 'Manual actualizado' } });
+    fireEvent.blur(field);
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledWith(
+      'KT-0777e456-fd76-445e-83f1-afc25061c105',
+      'Tarea comercial', 'Manual actualizado');
+  });
+
+  it('el texto descriptivo de una cotización cerrada se puede leer pero no modificar', () => {
+    render(<QuotationPhaseWorkspace phases={mappedDraft.phases}
+      teams={mappedDraft.teams} edt={edt} draft={mappedDraft}
+      teamNames={teams} roleTeamIds={mappedDraft.aiPoc?.roleTeamIds}
+      activeTeams={[{ id: dev, name: 'Desarrollo' }, { id: qa, name: 'QA' }]}
+      editable={false} onEditPhase={callbacks.onEditPhase}
+      onAddPhase={callbacks.onAddPhase} onRemovePhase={callbacks.onRemovePhase}
+      onEditTaskDescription={callbacks.onEditTaskDescription} />);
+    const description = screen.getByRole('textbox', {
+      name: 'Descripción de T01.01 · Fullstack',
+    });
+    expect(description).toHaveValue('Servicio SOAP');
+    expect(description).toHaveAttribute('readonly');
+    expect(description).not.toBeDisabled();
   });
 
   it('no presenta perfiles IA como equipos; solicita asociación antes de asignar tareas', () => {
@@ -230,10 +387,56 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     fireEvent.blur(groupHours);
     expect(callbacks.onEditGroupHours).toHaveBeenCalledWith(
       dev, 10, 'T01', undefined);
-    fireEvent.change(screen.getByDisplayValue('Portal'),
-      { target: { value: 'Portal postventa' } });
+    const nameInput = screen.getByDisplayValue('Portal');
+    fireEvent.focus(nameInput);
+    fireEvent.change(nameInput, { target: { value: 'Portal ' } });
+    expect(nameInput).toHaveValue('Portal ');
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.change(nameInput, { target: { value: 'Portal postventa' } });
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.blur(nameInput);
     expect(callbacks.onEditStage).toHaveBeenCalledWith(
       'T01', { name: 'Portal postventa' });
+  });
+
+  it('guarda al confirmar el nombre de una fase agregada por el usuario a la EDT IA', () => {
+    const stageCode = 'KS-0777e456-fd76-445e-83f1-afc25061c103';
+    const custom = quotationDraftDataSchema.parse({
+      ...mappedDraft,
+      edtCommercialStages: [{
+        code: stageCode, name: 'Nueva fase', startWeek: 4, durationWeeks: 2,
+      }],
+    });
+    renderEditor(custom);
+    const input = screen.getByDisplayValue('Nueva fase');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'Nueva fase ' } });
+    expect(input).toHaveValue('Nueva fase ');
+    fireEvent.change(input, { target: { value: 'Nueva fase de integración' } });
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(callbacks.onEditStage).toHaveBeenCalledWith(
+      stageCode, { name: 'Nueva fase de integración' });
+  });
+
+  it('confirma fases manuales sin EDT por Enter y conserva los espacios entre palabras', () => {
+    const manual = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [{ name: 'Producción', startWeek: 1, durationWeeks: 2, teamHours: [] }],
+    });
+    render(<QuotationPhaseWorkspace phases={manual.phases} teams={[]}
+      editable teamNames={teams}
+      onEditPhase={callbacks.onEditPhase}
+      onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const input = screen.getByDisplayValue('Producción');
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Diseño ' } });
+    fireEvent.change(input, { target: { value: 'Diseño técnico y pruebas' } });
+    expect(callbacks.onEditPhase).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(callbacks.onEditPhase).toHaveBeenCalledWith(0,
+      { name: 'Diseño técnico y pruebas' });
   });
 
   it('agrega y elimina módulos manuales sin EDT, conservando acciones históricas', () => {

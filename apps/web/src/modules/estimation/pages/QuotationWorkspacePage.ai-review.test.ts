@@ -32,13 +32,15 @@ describe('Revisión de la propuesta Gemini · flujo UI + persistencia', () => {
     expect(page).toContain("selected.aiReviewStatus === 'pending'");
     expect(page).toContain("selected.revision > 1");
     expect(page).toContain("className={styles.aiAcceptanceAction}");
+    expect(page).toContain("className={styles.aiAcceptanceControls}");
+    expect(page).toContain('<QuotationHelpTooltip topic="aiAcceptance"/>');
     expect(page).toContain("disabled={!editable || dirty}");
     expect(page).toContain("Guarda o descarta los cambios antes de aceptar");
     expect(page).toContain("onClick={() => void acceptAiProposal()}");
     expect(page).toContain("Usar tal cual");
     expect(page).toContain("embedded showAiAcceptance={false}");
-    expect(page).toContain("setDirty(true)");
-    expect(page).toContain("setDirty(false)");
+    expect(page).toContain("history.apply(");
+    expect(page).toContain("history.reset(");
     expect(page).toContain("toast.success('Cambios guardados en la versión.");
   });
   it('el aviso de aceptación queda vinculado a la versión correcta', () => {
