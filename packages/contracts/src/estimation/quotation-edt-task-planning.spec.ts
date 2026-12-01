@@ -6,7 +6,8 @@ import {
   withQuotationTaskSetting, withQuotationEdtStageSetting,
   withQuotationCommercialStage, withQuotationCommercialTask,
   patchQuotationCommercialTask, withoutQuotationCommercialTask,
-  withQuotationTaskDisplayName, withoutQuotationEdtTask, withoutQuotationEdtStage,
+  withQuotationTaskDisplayName, withQuotationTaskDescription,
+  withoutQuotationEdtTask, withoutQuotationEdtStage,
 } from './quotation-edt-task-planning';
 import {
   projectPocRolesToQuotationDraft, reconcilePocCommercialDraft,
@@ -73,6 +74,128 @@ const source = () => quotationDraftDataSchema.parse({
 });
 
 describe('EDT comercial: equipos, tareas Fija y redistribución por centésimos', () => {
+  it('edita descripción comercial por WBS×perfil, sin reescribir el texto ni HH de Gemini', () => {
+    const base = source();
+    const original = structuredClone(base.aiPoc?.edt);
+    const edited = withQuotationTaskDescription(base, 'T01.01', 'QA',
+      'Verificar API REST.\\nCasos positivos y negativos.');
+    const rows = quotationEdtAssignments(edited).filter((row) => row.wbs === 'T01.01');
+    expect(rows.map((row) => [row.role, row.description, row.hours])).toEqual([
+      ['Desarrollo', 'REST', 10],
+      ['QA', 'Verificar API REST.\\nCasos positivos y negativos.', 10],
+    ]);
+    expect(edited.edtTaskDescriptions).toEqual([{
+      wbs: 'T01.01', role: 'QA',
+      description: 'Verificar API REST.\\nCasos positivos y negativos.',
+    }]);
+    expect(edited.aiPoc?.edt).toEqual(original);
+    expect(effectiveQuotationEdt(edited)?.totalHours).toBe(60);
+    // Se conserva el campo nuevo tras serialización/persistencia y conciliación.
+    const roundtrip = quotationDraftDataSchema.parse(JSON.parse(JSON.stringify(edited)));
+    expect(quotationEdtAssignments(roundtrip).find((row) =>
+      row.wbs === 'T01.01' && row.role === 'QA')?.description)
+      .toBe('Verificar API REST.\\nCasos positivos y negativos.');
+    const mapped = projectPocRolesToQuotationDraft(roundtrip,
+      { Desarrollo: dev, QA: qa });
+    const reconciled = reconcilePocCommercialDraft(mapped);
+    expect(quotationEdtAssignments(reconciled).find((row) =>
+      row.wbs === 'T01.01' && row.role === 'QA')?.description)
+      .toBe('Verificar API REST.\\nCasos positivos y negativos.');
+    expect(reconciled.aiPoc?.edt).toEqual(original);
+  });
+
+  it('prioriza descripción específica de Gemini, permite borrarla y restaurar origen', () => {
+    const base = source();
+    const withSpecific = quotationDraftDataSchema.parse({
+      ...base,
+      aiPoc: { ...base.aiPoc!, edt: {
+        ...base.aiPoc!.edt!, modules: base.aiPoc!.edt!.modules.map((module) => ({
+          ...module,
+          tasks: module.tasks.map((task) => task.wbs !== 'T01.01' ? task : {
+            ...task,
+            roleEffort: [
+              { role: 'Desarrollo', hours: 10,
+                taskDescription: 'Implementar endpoints REST y contratos.' },
+              { role: 'QA', hours: 10,
+                taskDescription: 'Pruebas de contratos REST.' },
+            ],
+          }),
+        })),
+      } },
+    });
+    const before = quotationEdtAssignments(withSpecific).filter((r) => r.wbs === 'T01.01');
+    expect(before.map((row) => row.description))
+      .toEqual(['Implementar endpoints REST y contratos.', 'Pruebas de contratos REST.']);
+    const cleared = withQuotationTaskDescription(withSpecific, 'T01.01', 'QA', '');
+    expect(quotationEdtAssignments(cleared).find((row) =>
+      row.wbs === 'T01.01' && row.role === 'QA')?.description).toBe('');
+    const restored = withQuotationTaskDescription(
+      cleared, 'T01.01', 'QA', 'Pruebas de contratos REST.');
+    expect(restored.edtTaskDescriptions).toEqual([]);
+    expect(quotationEdtAssignments(restored).map((row) => row.description))
+      .toEqual(quotationEdtAssignments(withSpecific).map((row) => row.description));
+  });
+
+  it('acepta descripciones de tareas comerciales nuevas y las exporta desde asignaciones', () => {
+    const baseline = projectPocRolesToQuotationDraft(source(),
+      { Desarrollo: dev, QA: qa });
+    const task = {
+      wbs: 'KT-0777e456-fd76-445e-83f1-afc25061c105',
+      stageCode: 'T01', name: 'Documentar API', teamId: dev,
+      hours: 8, fixed: false,
+    };
+    const added = withQuotationCommercialTask(baseline, task);
+    expect(quotationEdtAssignments(added).find((row) => row.wbs === task.wbs)
+      ?.description).toBe('');
+    const edited = withQuotationTaskDescription(added, task.wbs, 'Tarea comercial',
+      '  Manual de API y guía de pruebas.  ');
+    const persisted = quotationDraftDataSchema.parse(edited);
+    const commercial = quotationEdtAssignments(persisted).find((row) =>
+      row.wbs === task.wbs);
+    expect(commercial?.description).toBe('Manual de API y guía de pruebas.');
+    expect(commercial?.hours).toBe(8);
+    expect(edited.edtCommercialTasks?.[0]?.description)
+      .toBe('Manual de API y guía de pruebas.');
+    expect(edited.aiPoc?.edt).toEqual(baseline.aiPoc?.edt);
+    expect(() => withQuotationTaskDescription(added, task.wbs, 'QA', 'Incorrecta'))
+      .toThrow(/perfil/);
+  });
+
+  it('rechaza descripciones inexistentes, duplicadas y mayores al límite comercial', () => {
+    const base = source();
+    expect(() => withQuotationTaskDescription(base, 'T99', 'QA', 'Inventado'))
+      .toThrow(/inexistente/);
+    expect(() => withQuotationTaskDescription(base, 'T01.01', 'Arquitectura', 'Ajena'))
+      .toThrow(/inexistente/);
+    expect(() => withQuotationTaskDescription(base, 'T01.01', 'QA', 'x'.repeat(4001)))
+      .toThrow(/4000/);
+    expect(() => quotationEdtAssignments({
+      ...base, edtTaskDescriptions: [
+        { wbs: 'T01.01', role: 'QA', description: 'A' },
+        { wbs: 'T01.01', role: 'QA', description: 'B' },
+      ],
+    })).toThrow(/duplicado/);
+    expect(() => quotationEdtAssignments({
+      ...base, edtTaskDescriptions: [
+        { wbs: 'T01.01', role: 'No existe', description: 'A' },
+      ],
+    })).toThrow(/inexistente/);
+  });
+
+  it('al excluir una actividad elimina los overrides de descripción sin alterar la evidencia IA', () => {
+    const base = source();
+    const edited = withQuotationTaskDescription(base, 'T01.01', 'QA', 'QA extendida');
+    const excluded = withoutQuotationEdtTask(edited, 'T01.01');
+    expect(excluded.edtTaskDescriptions).toEqual([]);
+    expect(excluded.aiPoc?.edt).toEqual(base.aiPoc?.edt);
+    expect(quotationEdtAssignments(excluded).some((row) => row.wbs === 'T01.01'))
+      .toBe(false);
+    expect(() => quotationEdtAssignments({ ...excluded, edtTaskDescriptions: [
+      { wbs: 'T01.01', role: 'QA', description: 'Ya excluida' },
+    ] })).toThrow(/inexistente/);
+  });
+
+
 
   it('excluye WBS multiperfil del presupuesto sin modificar la EDT original', () => {
     const base = source();
