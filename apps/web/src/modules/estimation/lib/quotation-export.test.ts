@@ -35,6 +35,64 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(workbook.SheetNames).not.toContain('Plan_Diario');
   });
 
+  it('exporta al Excel consolidado descripciones editadas por perfil, no los textos originales', () => {
+    const quote = version({
+      totalHours: 12,
+      draft: {
+        ...version().draft,
+        mode: 'phases',
+        edtTaskDescriptions: [{ wbs: 'T01.01', role: 'QA',
+          description: 'Pruebas de regresión y seguridad actualizadas.' }],
+        aiPoc: {
+          source: 'kdm_demo', answers: [], dynamicQuestions: [],
+          roleTeamIds: {},
+          proposal: {
+            projectId: '0777e456-fd76-445e-83f1-afc25061c101',
+            provider: 'gemini', sourceMode: 'poc_simulated',
+            documentsAnalyzed: 1, summary: 'Integración API',
+            roles: [
+              { role: 'Desarrollo', unit: 'week', duration: 1,
+                hoursPerUnit: 8, people: 1, totalHours: 8 },
+              { role: 'QA', unit: 'week', duration: 1,
+                hoursPerUnit: 4, people: 1, totalHours: 4 },
+            ],
+            totalHours: 12, assumptions: [], clarifyingQuestions: [],
+          },
+          edt: {
+            schemaVersion: 'kora.quotation.reference-edt.v2',
+            source: 'kdm_demo', provider: 'gemini',
+            totalHours: 12, reservePercent: 0, reserveHours: 0,
+            totalWithReserve: 12,
+            stages: [{ code: 'T01', name: 'API', startWeek: 1,
+              durationWeeks: 1, totalHours: 12 }],
+            modules: [{ name: 'API', totalHours: 12, tasks: [{
+              wbs: 'T01.01', name: 'Integrar API',
+              description: 'Descripción Gemini compartida', stageCode: 'T01',
+              role: 'Desarrollo', hours: 12,
+              roleEffort: [
+                { role: 'Desarrollo', hours: 8,
+                  taskDescription: 'Desarrollar endpoints REST.' },
+                { role: 'QA', hours: 4,
+                  taskDescription: 'Probar endpoints REST.' },
+              ],
+            }] }],
+          },
+        },
+      },
+    });
+    const model = quotationExportModel(context(quote));
+    expect(model.details.map((row) => row.description)).toEqual([
+      'Desarrollar endpoints REST.',
+      'Pruebas de regresión y seguridad actualizadas.',
+    ]);
+    const excel = buildQuotationWorkbook(context(quote));
+    expect(excel.Sheets.EDT_Detalle?.E3?.v).toBe('Desarrollar endpoints REST.');
+    expect(excel.Sheets.EDT_Detalle?.E4?.v)
+      .toBe('Pruebas de regresión y seguridad actualizadas.');
+    expect(excel.Sheets.EDT_Detalle?.H3?.v).toBe(8);
+    expect(excel.Sheets.EDT_Detalle?.H4?.v).toBe(4);
+  });
+
   it('Excel separa HH futuras y Fase 0 dentro de las HH totales cobrables', () => {
     const quote = version({
       totalHours: 1108, hourlyRate: 0.6,
