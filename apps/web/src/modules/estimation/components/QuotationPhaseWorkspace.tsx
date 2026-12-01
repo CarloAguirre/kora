@@ -9,6 +9,7 @@ import { QuotationNumericInput } from './QuotationNumericInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
 import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
 import { QuotationTaskDescriptionInput } from './QuotationTaskDescriptionInput';
+import { quotationRoadmapWeekOffset, quotationRoadmapWeekTicks } from './quotation-roadmap-weeks';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
 import styles from './QuotationPhaseWorkspace.module.css';
 
@@ -176,6 +177,7 @@ export function QuotationPhaseWorkspace({
     : phases;
   const maxWeek = Math.max(0.5, ...displayPhases.map((phase) =>
     phase.startWeek + phase.durationWeeks - 1));
+  const roadmapWeeks = quotationRoadmapWeekTicks(maxWeek);
   const projectAllowsEdit = editable && Boolean(edt);
   const unmappedRoles = edt && draft?.aiPoc
     ? draft.aiPoc.proposal.roles.filter((role) => {
@@ -438,6 +440,27 @@ export function QuotationPhaseWorkspace({
             <p>Las fechas se fijan con la fecha de inicio del proyecto</p>
           </div>
           <div className={styles.timeline}>
+            <div className={styles.timelineScroll} role="region"
+              aria-label="Roadmap preliminar por semanas" tabIndex={0}>
+              <div className={styles.timelineCanvas}>
+                <div className={styles.timelineHeader}>
+                  <span>Fase</span>
+                  <div className={styles.timelineAxis} role="group"
+                    aria-label="Semanas relativas del roadmap">
+                    {roadmapWeeks.map((week, index) => (
+                      <span key={week} className={styles.timelineTick}
+                        aria-label={'Semana ' + week}
+                        title={'Semana ' + week}
+                        style={{
+                          left: quotationRoadmapWeekOffset(week, maxWeek) + '%',
+                          transform: index === 0 ? 'none'
+                            : index === roadmapWeeks.length - 1 &&
+                              quotationRoadmapWeekOffset(week, maxWeek) > 91
+                              ? 'translateX(-100%)' : 'translateX(-50%)',
+                        }}>S{week}</span>
+                    ))}
+                  </div>
+                </div>
             {displayPhases.map((phase, index) => {
               const total = phase.teamHours.reduce((sum, row) => sum + row.hours, 0);
               const stage = edt?.stages?.find((item) => phase.name.startsWith(item.code + ' · ')) ??
@@ -449,6 +472,12 @@ export function QuotationPhaseWorkspace({
                   <div className={styles.timelineTrack}
                     aria-label={phase.name + ', semanas ' + phase.startWeek + ' a ' +
                       (phase.startWeek + phase.durationWeeks - 1)}>
+                    <div className={styles.timelineGrid} aria-hidden="true">
+                      {roadmapWeeks.filter((week) => week > 1).map((week) => (
+                        <span key={week}
+                          style={{ left: quotationRoadmapWeekOffset(week, maxWeek) + '%' }}/>
+                      ))}
+                    </div>
                     <div className={styles.timelineBar} style={{
                       left: ((phase.startWeek - 1) / maxWeek * 100) + '%',
                       width: (phase.durationWeeks / maxWeek * 100) + '%',
@@ -466,7 +495,8 @@ export function QuotationPhaseWorkspace({
                 </div>
               );
             })}
-            <div className={styles.axis}><span>Semana 1</span><span>Semana {maxWeek}</span></div>
+              </div>
+            </div>
           </div>
         </section>
       )}
