@@ -3,11 +3,12 @@
 **Fecha de auditoría:** 2026-12-01  
 **Rama:** `feature/calculadora-comisiones`  
 **HEAD de referencia:** `30de3154d4621dd9c5384c27ee540deefd7444a3` (puede avanzar)  
-**Estado:** I1–I3 entregadas; I4 implementada en código, pendiente validación local; I5–I8 pendientes.
+**Estado:** I1–I4 validadas por el usuario; I5 implementada en código, pendiente validación local; I6–I8 pendientes.
 **I1 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I1_HH_FASE0_DINAMICAS_2026-12-01.md`.
 **I2 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I2_NOMBRES_FASES_2026-12-01.md`.
 **I3 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I3_EDICION_NUMERICA_2026-12-01.md`.
 **I4 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I4_DESCRIPCIONES_TAREAS_2026-12-01.md`.
+**I5 entrega:** `docs/IMPLEMENTACION_COTIZACION_IA_I5_ROADMAP_SEMANAS_2026-12-01.md`.
 
 ## Objetivo y restricciones
 
