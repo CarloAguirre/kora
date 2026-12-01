@@ -9,7 +9,7 @@ import { ChevronLeftIcon } from '@/shared/components/icons/Icons';
 import { HourEntriesApprovalTable } from '../components/HourEntriesApprovalTable';
 import { TeamAvailabilityHeatmap } from '@/modules/teams/components/TeamAvailabilityHeatmap';
 import { TeamContextBar } from '@/modules/teams/components/TeamContextBar';
-import { useTeamsList } from '@/modules/teams/api/teams.queries';
+import { usePrefetchTeamDetails, useTeamsList } from '@/modules/teams/api/teams.queries';
 import { useAuth } from '@/modules/auth/hooks/useAuth';
 import { useHourEntriesList, useTeamsPendingCounts } from '../api/hours.queries';
 
@@ -45,6 +45,13 @@ export function HoursApprovalsPage() {
   // pendientes mostraba la cola vacía.
   const multipleTeams = teams.length > 1;
   const pendingByTeam = useTeamsPendingCounts(
+    teams.map((team) => team.id),
+    { enabled: multipleTeams },
+  );
+  // En paralelo con los conteos: la barra de colaboradores espera a saber qué
+  // equipo abrir, y sin esto recién ahí pedía sus miembros (un viaje más en
+  // cascada antes de que aparecieran las personas).
+  usePrefetchTeamDetails(
     teams.map((team) => team.id),
     { enabled: multipleTeams },
   );

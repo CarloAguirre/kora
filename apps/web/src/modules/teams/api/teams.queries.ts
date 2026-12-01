@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AddTeamMemberInput,
   CreateTeamInput,
@@ -29,6 +29,21 @@ export function useTeamDetail(teamId: string | null) {
     queryKey: teamKeys.detail(teamId ?? ''),
     queryFn: () => teamsApi.detail(teamId as string),
     enabled: Boolean(teamId),
+  });
+}
+
+/**
+ * Precarga el detalle (con sus miembros) de varios equipos a la vez, con la
+ * misma clave que `useTeamDetail`: quien después monte ese equipo lo encuentra
+ * ya en caché en vez de esperar otro viaje a la API.
+ */
+export function usePrefetchTeamDetails(teamIds: readonly string[], options: { enabled?: boolean } = {}) {
+  useQueries({
+    queries: teamIds.map((teamId) => ({
+      queryKey: teamKeys.detail(teamId),
+      queryFn: () => teamsApi.detail(teamId),
+      enabled: options.enabled ?? true,
+    })),
   });
 }
 
