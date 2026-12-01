@@ -80,6 +80,18 @@ describe('Cotizaciones · entrada numérica natural sin botones de incremento', 
     expect(parseQuotationNumeric('1,5', 1, 520, true)).toBeNull();
   });
 
+  it('no invalida una capacidad legacy de precisión alta si solo recibe foco', () => {
+    const onCommit = vi.fn();
+    render(<QuotationNumericInput label="Capacidad histórica" value={13.333333}
+      min={0} max={40} onCommit={onCommit} />);
+    const input = screen.getByRole('textbox', { name: 'Capacidad histórica' });
+    input.focus();
+    fireEvent.blur(input);
+    expect(input).toHaveValue('13.333333');
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   it('el valor recibido del servidor se refleja cuando ya no se está editando', () => {
     const onCommit = vi.fn();
     const { rerender } = render(<QuotationNumericInput label="HH" value={40}
