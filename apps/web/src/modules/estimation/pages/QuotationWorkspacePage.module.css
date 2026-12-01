@@ -101,3 +101,5 @@
 
 /* Acción compacta de aceptación después de guardar los ajustes de una cotización IA. */
 .aiAcceptanceAction{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;padding:10px 12px;border:1px solid var(--kora-border-subtle);border-radius:var(--kora-radius-input);background:var(--kora-surface-alt);font-size:12px;color:var(--kora-text-muted)}
+.aiAcceptanceControls{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;margin-left:auto}
+.aiAcceptanceControls>button{flex:0 0 auto}
