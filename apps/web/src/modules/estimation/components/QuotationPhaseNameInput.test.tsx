@@ -21,7 +21,8 @@ describe('Cotizaciones · escritura natural del título de fase', () => {
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.blur(input);
 
-    expect(onCommit).toHaveBeenCalledExactlyOnceWith('Diseño de experiencia UX');
+    expect(onCommit).toHaveBeenCalledOnce();
+    expect(onCommit).toHaveBeenCalledWith('Diseño de experiencia UX');
     expect(input).toHaveValue('Diseño de experiencia UX');
   });
 
@@ -29,7 +30,7 @@ describe('Cotizaciones · escritura natural del título de fase', () => {
     const onCommit = vi.fn();
     render(<QuotationPhaseNameInput value="Implementación" onCommit={onCommit} />);
     const input = screen.getByRole('textbox');
-    fireEvent.focus(input);
+    input.focus();
     fireEvent.change(input, {
       target: { value: '  Análisis técnico e integración SAP  ' },
     });
@@ -43,7 +44,7 @@ describe('Cotizaciones · escritura natural del título de fase', () => {
     const onCommit = vi.fn();
     render(<QuotationPhaseNameInput value="Fase inicial" onCommit={onCommit} />);
     const input = screen.getByRole('textbox');
-    fireEvent.focus(input);
+    input.focus();
     fireEvent.change(input, { target: { value: 'Fase inicial para otra área' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(input).toHaveValue('Fase inicial');
