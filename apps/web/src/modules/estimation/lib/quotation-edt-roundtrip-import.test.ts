@@ -204,6 +204,35 @@ describe('I7 · importación de EDT Excel corporativo', () => {
     expect(ctx.version.draft.aiPoc?.edt?.modules[0]?.tasks[0]?.wbs).toBe('T01.01');
   });
 
+  it('elimina una tarea comercial KT sin afectar la evidencia Gemini ni las demás tareas', () => {
+    const ctx = context();
+    const task = {
+      wbs: 'KT-0777e456-fd76-445e-83f1-afc25061c106',
+      stageCode: 'T01', name: 'Guía de integración',
+      description: 'Documentar llamadas API', teamId: dev,
+      hours: 8, fixed: false,
+    };
+    const original = structuredClone(ctx.version.draft.aiPoc?.edt);
+    ctx.version = { ...ctx.version, totalHours: 68,
+      draft: quotationDraftDataSchema.parse({
+        ...ctx.version.draft, edtCommercialTasks: [task],
+      }),
+    };
+    const book = corporateWorkbook(ctx);
+    const excelRow = quotationExportModel(ctx).details.findIndex(
+      (row) => row.wbs === task.wbs) + 5;
+    expect(excelRow).toBeGreaterThan(4);
+    eraseRow(book, excelRow);
+    const preview = previewQuotationEdtWorkbook(book, ctx, 'consolidado.xlsx');
+    expect(preview.changes).toEqual([
+      expect.objectContaining({ kind: 'remove', wbs: task.wbs }),
+    ]);
+    expect(preview.nextDraft.edtCommercialTasks).toEqual([]);
+    expect(preview.nextDraft.aiPoc?.edt).toEqual(original);
+    expect(quotationEdtAssignments(preview.nextDraft)
+      .filter((row) => row.wbs !== task.wbs)).toHaveLength(5);
+  });
+
   it('rechaza eliminar solo uno de los perfiles de una misma actividad', () => {
     const ctx = context(), book = corporateWorkbook(ctx);
     eraseRow(book, 6);
