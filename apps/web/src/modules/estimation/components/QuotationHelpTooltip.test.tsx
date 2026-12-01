@@ -37,7 +37,9 @@ describe('I8 · ayuda contextual accesible en cotizaciones', () => {
       name: 'Ayuda: Importar y exportar EDT',
     });
     fireEvent.click(help);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('misma versión y revisión');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('descargar el Excel');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('volver a subirlo');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('nueva revisión');
     // El panel es un portal en body: no lo recorta un contenedor con overflow.
     expect(screen.getByRole('tooltip').parentElement).toBe(document.body);
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Otro control' }));
