@@ -15,16 +15,17 @@ describe('Cotización: acciones de cambios y feedback real', () => {
     expect(page).toContain('<QuotationDraftSaveBar');
     // El footer ahora separa visibilidad de estado de cambios: durante el
     // ajuste IA puede mostrarse aun sin modificaciones, pero no debe guardar.
-    expect(page).toContain('visible={editable && (dirty || (adjustingAiVersionId === selected?.id &&');
+    expect(page).toContain('visible={editable && (commercialDirty || (adjustingAiVersionId === selected?.id &&');
     expect(page).toContain("selected?.aiReviewStatus === 'pending' && selected?.origin === 'ai'))}");
-    expect(page).toContain('dirty={dirty}');
+    expect(page).toContain('dirty={commercialDirty}');
     expect(page).toContain('onSave={() => void save()}');
     expect(page).toContain('saveDraft.mutateAsync');
     expect(page).not.toContain('Guardar borrador');
   });
   it('el descarte restaura el snapshot persistido sin enviar peticiones', () => {
-    expect(page).toContain('setForm(fromVersion(selected));');
-    expect(page).toContain('setDirty(false);');
+    expect(page).toContain('history.reset(fromVersion(selected));');
+    expect(page).toContain('const dirty = history.state.dirty;');
+    expect(page).not.toContain('setDirty(false);');
     expect(page).toContain('onDiscard={discardChanges}');
     // Descartar una asignación automática no debe dispararla de nuevo.
     expect(page).toContain('dismissedAutomaticMapping.current = selected.id');
