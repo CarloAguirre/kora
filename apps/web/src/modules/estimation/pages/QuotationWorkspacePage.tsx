@@ -983,6 +983,7 @@ export function QuotationWorkspacePage() {
                         onClick={() => void acceptAiProposal()}>
                         Usar tal cual
                       </Button>
+                      <QuotationHelpTooltip topic="aiAcceptance"/>
                     </div>
                   )}
                 </>}
