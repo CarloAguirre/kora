@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { TextField } from '@/shared/components/ui/TextField';
 
 type Props = {
@@ -102,7 +102,7 @@ export function QuotationNumericInput({
     disabled,
     value: raw,
     onFocus: () => { editing.current = true; },
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
       setRaw(event.target.value);
       setInvalid(false);
     },
