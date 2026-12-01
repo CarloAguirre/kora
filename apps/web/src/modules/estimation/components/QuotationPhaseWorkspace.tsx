@@ -5,6 +5,7 @@ import { Button } from '@/shared/components/ui/Button';
 import { useConfirmAction } from '@/shared/components/ui/useConfirmAction';
 import { quotationTeamColor } from './quotation-team-colors';
 import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
+import { QuotationNumericInput } from './QuotationNumericInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
 import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
@@ -349,17 +350,13 @@ export function QuotationPhaseWorkspace({
                               <option value={task.teamId}>{task.team} (no activo)</option>}
                           </select>
                           {editable && onEditTaskHours
-                            ? <input className={styles.editableHours} type="number"
-                                min="0.01" max="1000000" step="0.01"
+                            ? <QuotationNumericInput bare className={styles.editableHours}
+                                min={0.01} max={1000000} decimals={2}
                                 disabled={task.fixed}
                                 title={task.fixed ? 'Desmarca Fija para editar las HH.' : undefined}
-                                aria-label={'HH de ' + task.wbs + ' · ' + task.role}
+                                label={'HH de ' + task.wbs + ' · ' + task.role}
                                 value={task.hours}
-                                onChange={(e) => {
-                                  const next = Number(e.target.value);
-                                  if (Number.isFinite(next) && next > 0)
-                                    onEditTaskHours(task.wbs, task.role, next);
-                                }}/>
+                                onCommit={(hours) => onEditTaskHours(task.wbs, task.role, hours)}/>
                             : <div className={styles.readonlyInput + ' ' + styles.readonlyHours}>
                                 {hh(task.hours)}
                               </div>}
