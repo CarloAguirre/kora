@@ -766,8 +766,13 @@ export function QuotationWorkspacePage() {
             <section className={styles.main}
               onFocusCapture={(event) => {
                 const target = event.target;
-                if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-                  // Un foco de edición equivale a una operación, no a N teclas.
+                const textInput = target instanceof HTMLTextAreaElement ||
+                  (target instanceof HTMLInputElement &&
+                    ['text', 'number', 'date', 'search', 'email', 'url', 'tel']
+                      .includes(target.type));
+                if (textInput && target instanceof HTMLElement) {
+                  // Solo la escritura se agrupa por sesión. Cada cambio de
+                  // checkbox mantiene un paso propio de Deshacer/Rehacer.
                   typingGroup.current = 'field:' +
                     (target.getAttribute('aria-label') || target.id ||
                       target.getAttribute('name') || 'texto');
