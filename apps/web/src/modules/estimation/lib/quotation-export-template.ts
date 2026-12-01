@@ -176,7 +176,7 @@ function patchSummary(xml: string, model: Model): string {
     const hours = draft.mode === 'phases'
       ? draft.phases.reduce((sum,p) => sum + (p.teamHours.find((r) => r.teamId === t.teamId)?.hours ?? 0),0)
       : t.collaborators * (t.unit === 'day' ? t.duration / 5 : t.duration) *
-        t.hoursPerWeek * t.dedicationPercent / 100;
+        t.hoursPerWeek;
     groups.set(model.team(t.teamId), (groups.get(model.team(t.teamId)) ?? 0) + hours);
   }
   const groupDisplay = [...groups].sort((a,b) => b[1] - a[1]);
@@ -334,7 +334,7 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
     const hh = draft.mode==='phases' ?
       draft.phases.reduce((a,p)=>a+(p.teamHours.find(t=>t.teamId===team.teamId)?.hours??0),0) :
       team.collaborators*(team.unit==='day'?team.duration/5:team.duration)*
-      team.hoursPerWeek*team.dedicationPercent/100;
+      team.hoursPerWeek;
     groups.set(team.teamId,{id:team.teamId,count:team.collaborators,hours:hh});
   }
   const teamRows=[...groups].map(([key,g])=>{
