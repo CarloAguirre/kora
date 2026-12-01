@@ -6,6 +6,7 @@ import { useConfirmAction } from '@/shared/components/ui/useConfirmAction';
 import { quotationTeamColor } from './quotation-team-colors';
 import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
+import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
 import styles from './QuotationPhaseWorkspace.module.css';
 
@@ -262,8 +263,8 @@ export function QuotationPhaseWorkspace({
               </div>
               <div className={styles.phaseFields}>
                 <label>Nombre del módulo
-                  <input value={visibleName} disabled={!editable} maxLength={300}
-                    onChange={(e) => editStage({ name: e.target.value })}/>
+                  <QuotationPhaseNameInput value={visibleName} disabled={!editable}
+                    onCommit={(name) => editStage({ name })}/>
                 </label>
                 <label>Semana de inicio
                   <QuotationWeekInput label={'Semana de inicio de fase ' + (index + 1)}
