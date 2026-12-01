@@ -115,6 +115,7 @@ export function restoreQuotationTeamFromHistory(
   else teams.push(clone(found));
 
   const recoveredHours = !current.aiPoc?.edt &&
+    same(current.teams, source.teams.filter((team) => team.teamId !== teamId)) &&
     current.phases.length === source.phases.length &&
     current.phases.every((phase, index) =>
       phaseIdentity(phase) === phaseIdentity(source.phases[index]!) &&
@@ -134,17 +135,18 @@ export function restoreQuotationTeamFromHistory(
  * automático a un snapshot antiguo.
  */
 function workforceStableFields(draft: QuotationDraftData, targetTeamId: string) {
-  const { teams, phases: _phases, edtStageSettings, edtHourAdjustments,
-    analysisProjectionStatus: _projection, ...unchanged } = draft;
+  const unchanged = Object.fromEntries(Object.entries(draft).filter(([field]) =>
+    !['teams', 'phases', 'edtStageSettings', 'edtHourAdjustments',
+      'analysisProjectionStatus'].includes(field)));
   const originalStages = draft.aiPoc?.edt?.stages ?? [];
   const stageNames = originalStages.map((stage) => ({
     code: stage.code,
-    name: edtStageSettings?.find((row) => row.stageCode === stage.code)?.name ??
+    name: draft.edtStageSettings?.find((row) => row.stageCode === stage.code)?.name ??
       stage.name,
   }));
   return {
     unchanged,
-    teams: teams.map((team) => ({
+    teams: draft.teams.map((team) => ({
       teamId: team.teamId,
       collaborators: team.teamId === targetTeamId ? null : team.collaborators,
       unit: team.unit, hoursPerWeek: team.hoursPerWeek,
@@ -153,7 +155,7 @@ function workforceStableFields(draft: QuotationDraftData, targetTeamId: string) 
     stageNames,
     // Cambiar manualmente otra tarea después de reducir dotación NO puede
     // restaurarse a un snapshot antiguo sin perder ese cambio.
-    customHours: (edtHourAdjustments ?? []).filter((item) =>
+    customHours: (draft.edtHourAdjustments ?? []).filter((item) =>
       item.wbs !== 'TL-GOV.01'),
   };
 }
