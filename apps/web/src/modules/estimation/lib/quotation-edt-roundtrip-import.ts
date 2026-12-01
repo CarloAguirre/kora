@@ -279,6 +279,10 @@ export function previewQuotationEdtWorkbook(
       changes.push(changed('remove', row, 'Actividad completa', 'Excluida del presupuesto', null));
     }
   }
+  if (!changes.length) {
+    return { filename, versionId: version.id, revision: version.revision,
+      sourceDraft: version.draft, nextDraft: version.draft, changes: [] };
+  }
   let next = version.draft;
   // Una única transformación en memoria. Si cualquier validación falla,
   // no se devuelve un preview ni se modifica el formulario.
