@@ -273,7 +273,7 @@ describe('Cotización HTML v5 · fases y tareas', () => {
       onAddPhase={callbacks.onAddPhase}
       onRemovePhase={callbacks.onRemovePhase} />);
     const input = screen.getByDisplayValue('Producción');
-    fireEvent.focus(input);
+    input.focus();
     fireEvent.change(input, { target: { value: 'Diseño ' } });
     fireEvent.change(input, { target: { value: 'Diseño técnico y pruebas' } });
     expect(callbacks.onEditPhase).not.toHaveBeenCalled();
