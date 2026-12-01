@@ -34,7 +34,8 @@ describe('Cotizaciones · entrada numérica natural sin botones de incremento', 
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(0.75);
-    expect(input).toHaveValue('0.75');
+    // Mientras el padre no confirme una redistribución, se ve el valor real.
+    expect(input).toHaveValue('40');
   });
 
   it('Intro confirma una sola vez y Escape descarta sin llamar a la API', () => {
@@ -91,7 +92,7 @@ describe('Cotizaciones · entrada numérica natural sin botones de incremento', 
     expect(input).toHaveValue('25,');
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(25);
-    expect(input).toHaveValue('25');
+    expect(input).toHaveValue('45');
     rerender(<QuotationNumericInput label="HH" value={60} min={0} max={100}
       onCommit={onCommit} />);
     expect(input).toHaveValue('60');
