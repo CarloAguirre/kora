@@ -4,6 +4,7 @@ import { TextField } from '@/shared/components/ui/TextField';
 type Props = {
   value: number;
   label: string;
+  visibleLabel?: string;
   min: number;
   max: number;
   integer?: boolean;
@@ -40,7 +41,7 @@ export function parseQuotationNumeric(
  * is confirmed. During typing, temporary empty or partial values are safe.
  */
 export function QuotationNumericInput({
-  value, label, min, max, integer = false, decimals = 2,
+  value, label, visibleLabel, min, max, integer = false, decimals = 2,
   disabled = false, className, title, bare = false, onCommit,
 }: Props) {
   const [raw, setRaw] = useState(() => format(value));
@@ -113,6 +114,6 @@ export function QuotationNumericInput({
   if (bare) {
     return <input {...common} className={className} />;
   }
-  return <TextField {...common} className={className}
+  return <TextField {...common} className={className} label={visibleLabel}
     errorText={invalid ? 'Valor inválido. Rango permitido: ' + min + ' a ' + max + '.' : undefined} />;
 }
