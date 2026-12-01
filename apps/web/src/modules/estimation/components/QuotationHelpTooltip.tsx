@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { quotationHelp, type QuotationHelpTopic } from './quotation-help-content';
 import styles from './QuotationHelpTooltip.module.css';
 
-type Placement = { top: number; left: number; width: number; above: boolean };
-const PLACEHOLDER: Placement = { top: 0, left: 0, width: 300, above: false };
+type Placement = { top: number; left: number; width: number };
+const PLACEHOLDER: Placement = { top: 0, left: 0, width: 300 };
 
 /** Accesible por hover, foco/teclado y pulsación táctil.
  * El panel se monta en document.body para no quedar recortado por las
@@ -26,10 +26,16 @@ export function QuotationHelpTooltip({ topic }: { topic: QuotationHelpTopic }) {
       rect.left + rect.width / 2 - width / 2,
       window.innerWidth - width - 12,
     ));
-    const above = rect.bottom + 180 > window.innerHeight &&
-      rect.top > window.innerHeight - rect.bottom;
-    setPlacement({ left, top: above ? rect.top - 9 : rect.bottom + 9,
-      width, above });
+    const height = panel.current?.offsetHeight ?? 155;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const above = height > spaceBelow && spaceAbove > spaceBelow;
+    const preferredTop = above ? rect.top - 9 - height : rect.bottom + 9;
+    // Si no existe espacio suficiente ni arriba ni abajo, mantener
+    // el contenido desplazable dentro del viewport en vez de cubrir inputs.
+    const top = Math.max(8, Math.min(preferredTop,
+      Math.max(8, window.innerHeight - height - 8)));
+    setPlacement({ left, top, width });
   }, []);
 
   useEffect(() => {
@@ -78,7 +84,6 @@ export function QuotationHelpTooltip({ topic }: { topic: QuotationHelpTopic }) {
           style={{
             left: placement.left, width: placement.width,
             top: placement.top,
-            transform: placement.above ? 'translateY(-100%)' : undefined,
           }}>
           <strong>{item.title}</strong>
           <p>{item.body}</p>
