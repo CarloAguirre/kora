@@ -8,6 +8,7 @@ import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
 import { QuotationNumericInput } from './QuotationNumericInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
 import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
+import { QuotationTaskDescriptionInput } from './QuotationTaskDescriptionInput';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
 import styles from './QuotationPhaseWorkspace.module.css';
 
@@ -137,7 +138,7 @@ export function QuotationPhaseWorkspace({
   onEditPhase, onAddPhase, onRemovePhase,
   onEditTaskHours, onEditTaskFixed, onEditTaskTeam, onEditGroupHours,
   onEditStage, onOpenRoleMapping,
-  onAddTask, onDeleteTask, onEditTaskName,
+  onAddTask, onDeleteTask, onEditTaskName, onEditTaskDescription,
   onImportTaskExcel, onRemoveCommercialPhase,
 }: {
   phases: readonly Phase[];
@@ -161,6 +162,7 @@ export function QuotationPhaseWorkspace({
   onAddTask?: (stageCode: string) => void;
   onDeleteTask?: (wbs: string) => void;
   onEditTaskName?: (wbs: string, name: string, role?: string) => void;
+  onEditTaskDescription?: (wbs: string, role: string, description: string) => boolean | void;
   onImportTaskExcel?: (stageCode: string, phaseName: string, file: File) => Promise<void>;
   onRemoveCommercialPhase?: (stageCode: string) => void;
   onEditPhase: (index: number, patch: Partial<Phase>) => boolean | void;
@@ -321,7 +323,7 @@ export function QuotationPhaseWorkspace({
                   {tasks.length > 0 && (
                     <div className={styles.tableScroll}>
                       <div className={styles.tasksHeader}>
-                        <span>Tarea</span><span>Equipo</span>
+                        <span>Tarea</span><span>Descripción detallada</span><span>Equipo</span>
                         <span>HH</span><span>Fija</span><span/>
                       </div>
                       {tasks.map((task) => (
@@ -336,6 +338,13 @@ export function QuotationPhaseWorkspace({
                               if (name && name !== task.name)
                                 onEditTaskName?.(task.wbs, name, task.role);
                             }}/>
+                          <QuotationTaskDescriptionInput
+                            key={task.wbs + ':' + task.role + ':description'}
+                            label={'Descripción de ' + task.wbs + ' · ' + task.role}
+                            value={task.description}
+                            disabled={!editable || !onEditTaskDescription}
+                            onCommit={(description) =>
+                              onEditTaskDescription?.(task.wbs, task.role, description)}/>
                           <select className={styles.teamSelect} disabled={!editable || needsRoleMapping}
                             aria-label={'Equipo de ' + task.wbs + ' · ' + task.role}
                             value={task.teamId ?? ''}
