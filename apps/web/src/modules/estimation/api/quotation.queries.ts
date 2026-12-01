@@ -77,6 +77,7 @@ export function useQuotationTransferPreview(projectId: string, versionId: string
     queryKey: quotationKeys.transferPreview(projectId, versionId, revision),
     queryFn: () => quotationApi.transferPreview(projectId, versionId),
     enabled: enabled && Boolean(projectId) && Boolean(versionId),
+    refetchInterval: enabled ? 30_000 : false,
     retry: false,
   });
 }
