@@ -3,6 +3,20 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { QuotationDraftSaveBar } from './QuotationDraftSaveBar';
 
 describe('Cotización: guardado desde footer contextual', () => {
+  it('permite guardar HH reales nuevas sin ofrecer descartar consumo aprobado', () => {
+    const onSave = vi.fn();
+    const onDiscard = vi.fn();
+    render(<QuotationDraftSaveBar dirty saving={false} fromAi
+      discardable={false} onSave={onSave} onDiscard={onDiscard} />);
+    const save = screen.getByRole('button', { name: 'Guardar ajustes' });
+    const discard = screen.getByRole('button', { name: 'Descartar cambios' });
+    expect(save).toBeEnabled();
+    expect(discard).toBeDisabled();
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
   it('no ocupa espacio ni ofrece acciones cuando no hay cambios', () => {
     const { container } = render(<QuotationDraftSaveBar
       dirty={false} saving={false} fromAi={true}
