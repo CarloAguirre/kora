@@ -193,7 +193,7 @@ export function QuotationCommercialLifecycleCard({
   const content = (
     <>
       <div className={styles.heading}>
-        <h2><QuotationHelpLabel topic="transfer">Ciclo comercial de la cotización</QuotationHelpLabel></h2>
+        <h2><QuotationHelpLabel topic="lifecycle">Ciclo comercial de la cotización</QuotationHelpLabel></h2>
         <span>{transferred ? 'Traspasada' :
           version.status === 'approved' ? 'Aprobada · traspaso pendiente' :
           version.status === 'sent' ? 'Enviada al cliente' : 'Borrador'}</span>
