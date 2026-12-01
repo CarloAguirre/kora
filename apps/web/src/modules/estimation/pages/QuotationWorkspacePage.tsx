@@ -198,7 +198,9 @@ export function QuotationWorkspacePage() {
     setHourPreview(null);
     history.redo();
   };
-  const updateDraft = (patch: Partial<QuotationDraftData>) =>
+  const updateDraft = (
+    patch: Partial<QuotationDraftData>, label = 'Editar configuración comercial',
+  ) =>
     change((current) => ({
       ...current,
       draft: {
@@ -210,7 +212,7 @@ export function QuotationWorkspacePage() {
           (field) => ['mode', 'teams', 'phases'].includes(field),
         ) ? { analysisProjectionStatus: 'modified' as const } : {}),
       },
-    }));
+    }), label);
   const selectVersion = async (id: string) => {
     if (dirty && !await confirm({ title: 'Descartar cambios', description: 'Hay cambios sin guardar. ¿Deseas descartarlos?', confirmLabel: 'Descartar', destructive: true })) return;
     setParams({ version: id });
@@ -343,7 +345,7 @@ export function QuotationWorkspacePage() {
       // La disponibilidad del equipo no equivale a la carga real de las tareas.
       const normalized = draft.aiPoc?.edt ? synchronizeQuotationEdtTeamLoad(draft) : draft;
       return { ...current, draft: normalized };
-    });
+    }, 'Editar dotación del equipo');
   };
   const editTeamCapacity = (
     teamId: string, field: QuotationTeamCapacityField, value: number,
@@ -378,12 +380,14 @@ export function QuotationWorkspacePage() {
       return false;
     }
   };
-  const applyEdtChanges = (draft: QuotationDraftData) => {
+  const applyEdtChanges = (
+    draft: QuotationDraftData, label = 'Editar distribución EDT',
+  ) => {
     try {
       quotationEdtAssignments(draft); // validación del mismo contrato que usa la API
       const saved = alignQuotationEdtTeamsWithSchedule(
         reconcilePocCommercialDraft(draft));
-      change((current) => ({ ...current, draft: saved }));
+      change((current) => ({ ...current, draft: saved }), label);
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message : 'No fue posible conciliar la EDT.');
     }
@@ -590,7 +594,7 @@ export function QuotationWorkspacePage() {
     try {
       const candidate = replanQuotationEdtForWorkforce(
         form.draft, { teamId, maxWeeks });
-      applyEdtChanges(candidate);
+      applyEdtChanges(candidate, 'Modificar duración y replanificar EDT');
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message :
         'El plazo solicitado no es viable con las tareas EDT.');
@@ -601,7 +605,8 @@ export function QuotationWorkspacePage() {
     try {
       const updated = withQuotationTeamEdit(form.draft, teamId, { collaborators });
       // El número de personas modifica el calendario, nunca las HH de WBS.
-      applyEdtChanges(replanQuotationEdtForWorkforce(updated));
+      applyEdtChanges(replanQuotationEdtForWorkforce(updated),
+        'Modificar colaboradores y replanificar EDT');
     } catch (cause) {
       reportError(cause instanceof Error ? cause.message :
         'No se pudo replanificar el calendario a 40 HH semanales.');
@@ -609,22 +614,43 @@ export function QuotationWorkspacePage() {
   };
   const toggleTeam = (teamId: string, checked: boolean) => {
     if (!editable || !form?.draft) return;
+    if (checked && teamRows.some((team) => team.teamId === teamId)) return;
+    const restored = checked ? restoreQuotationTeamFromHistory(
+      form.draft, history.state.past.map((entry) => entry.value.draft), teamId,
+    ) : null;
     if (form.draft.aiPoc?.edt) {
       if (!checked && quotationEdtAssignments(form.draft).some((row) => row.teamKey === teamId)) {
         reportError('Reasigna primero las tareas EDT de este equipo desde Por fases y módulos antes de desactivarlo.');
         return;
       }
-      const next = checked
+      const next = restored?.draft ?? (checked
         ? { ...form.draft, teams: [...teamRows, { ...emptyTeam(teamId), hoursPerWeek: 0 }] }
-        : { ...form.draft, teams: teamRows.filter((item) => item.teamId !== teamId) };
-      // Una selección sin tareas todavía no pertenece a la proyección derivada.
-      // No conciliar aquí: al reasignar actividades por fase sí se calcularán sus HH.
-      quotationEdtAssignments(next);
-      const normalized = synchronizeQuotationEdtTeamLoad(next);
-      change((current) => ({ ...current, draft: normalized }));
-      inform(checked
-        ? 'Equipo incorporado. Asigna tareas desde Por fases y módulos antes de aprobar.'
-        : 'Equipo sin tareas retirado de esta cotización.');
+        : { ...form.draft, teams: teamRows.filter((item) => item.teamId !== teamId) });
+      // Un equipo sin tareas no pertenece a la proyección de HH de Gemini.
+      // Si se recupera del historial, NO sobreescribir su configuración previa.
+      try {
+        quotationEdtAssignments(next);
+        const normalized = restored ? next : synchronizeQuotationEdtTeamLoad(next);
+        change((current) => ({ ...current, draft: normalized }),
+          restored ? 'Recuperar equipo desde historial'
+            : checked ? 'Incorporar equipo' : 'Quitar equipo');
+        inform(restored
+          ? 'Equipo recuperado con sus colaboradores, jornada, dedicación y duración previos.'
+          : checked
+            ? 'Equipo incorporado. Asigna tareas desde Por fases y módulos antes de aprobar.'
+            : 'Equipo sin tareas retirado de esta cotización.');
+      } catch (cause) {
+        reportError(cause instanceof Error ? cause.message :
+          'El equipo no puede recuperarse automáticamente. Usa Deshacer.');
+      }
+      return;
+    }
+    if (restored) {
+      updateDraft({ teams: restored.draft.teams, phases: restored.draft.phases },
+        'Recuperar equipo desde historial');
+      inform(restored.recoveredHours
+        ? 'Equipo y sus HH originales restaurados sin alterar otros campos.'
+        : 'Se recuperó la dotación del equipo. Las HH anteriores no se repusieron porque la planificación cambió; usa Deshacer si necesitas el estado exacto.');
       return;
     }
     updateDraft(checked
@@ -632,7 +658,7 @@ export function QuotationWorkspacePage() {
       : { teams: teamRows.filter((item) => item.teamId !== teamId),
           phases: phaseRows.map((phase) => ({ ...phase,
             teamHours: phase.teamHours.filter((item) => item.teamId !== teamId),
-          })) });
+          })) }, checked ? 'Incorporar equipo' : 'Quitar equipo');
   };
   const exportQuotation = async (format: 'pptx' | 'xlsx') => {
     if (!project || !selected || exporting) return;
