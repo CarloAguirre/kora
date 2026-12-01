@@ -48,7 +48,8 @@ function durationLabel(draft: QuotationDraftData) {
 }
 
 export function QuotationCommercialSummary({
-  version, draft, hourlyRate, currency, tax, teamNames, historicalHours = 0, dirty, actions,
+  version, draft, hourlyRate, currency, tax, teamNames, historicalHours = 0,
+  historicalSyncPending = false, dirty, actions,
 }: {
   version: QuotationVersion | null;
   draft: QuotationDraftData | null;
@@ -58,6 +59,8 @@ export function QuotationCommercialSummary({
   teamNames: ReadonlyMap<string, string>;
   /** Valor de lectura para versiones antiguas sin foto histórica persistida. */
   historicalHours?: number;
+  /** Consumo aprobado más reciente, aún pendiente de guardar en esta revisión. */
+  historicalSyncPending?: boolean;
   editable: boolean;
   dirty: boolean;
   saving: boolean;
@@ -113,6 +116,10 @@ export function QuotationCommercialSummary({
           {dirty && <span className={styles.unsaved}>Sin guardar</span>}
         </div>
         <div className={styles.bigNumber}>{fmt(hoursShown)}<small> hh</small></div>
+        {historicalSyncPending && <p role="status" className={styles.warning}>
+          Se actualizaron las HH aprobadas de levantamiento (Fase 0).
+          Guarda esta versión para consolidar su nuevo valor comercial.
+        </p>}
         {numbers.historicalHours > 0 && (
           <div className={styles.billableBreakdown} aria-label="Desglose de HH cobrables">
             <div><span>Fase 0 · Levantamiento ya consumido</span><strong>{fmt(numbers.historicalHours)} HH</strong></div>
