@@ -974,16 +974,18 @@ export function QuotationWorkspacePage() {
                     selected.revision > 1 && (
                     <div className={styles.aiAcceptanceAction}>
                       <span>Propuesta IA pendiente de aceptación.</span>
-                      <Button size="sm" variant="secondary"
-                        disabled={!editable || dirty}
-                        loading={lifecycle.acceptAi.isPending}
-                        title={dirty
-                          ? 'Guarda o descarta los cambios antes de aceptar la propuesta.'
-                          : aiAcceptBlockReason ?? 'Aceptar la propuesta IA guardada, sin aprobar al cliente.'}
-                        onClick={() => void acceptAiProposal()}>
-                        Usar tal cual
-                      </Button>
-                      <QuotationHelpTooltip topic="aiAcceptance"/>
+                      <div className={styles.aiAcceptanceControls}>
+                        <Button size="sm" variant="secondary"
+                          disabled={!editable || dirty}
+                          loading={lifecycle.acceptAi.isPending}
+                          title={dirty
+                            ? 'Guarda o descarta los cambios antes de aceptar la propuesta.'
+                            : aiAcceptBlockReason ?? 'Aceptar la propuesta IA guardada, sin aprobar al cliente.'}
+                          onClick={() => void acceptAiProposal()}>
+                          Usar tal cual
+                        </Button>
+                        <QuotationHelpTooltip topic="aiAcceptance"/>
+                      </div>
                     </div>
                   )}
                 </>}
