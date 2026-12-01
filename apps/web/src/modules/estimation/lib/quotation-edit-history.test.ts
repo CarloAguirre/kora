@@ -189,6 +189,22 @@ describe('I6 · recuperar un equipo quitado', () => {
     expect(recovered?.draft.phases[0]?.teamHours).toEqual([{ teamId: dev, hours: 90 }]);
   });
 
+  it('evita recuperar HH antiguas si otro equipo cambió su capacidad desde la eliminación', () => {
+    const previous = manual();
+    const current: QuotationDraftData = {
+      ...previous,
+      teams: [{ ...previous.teams[0]!, collaborators: 1 }],
+      phases: previous.phases.map((phase) => ({
+        ...phase, teamHours: phase.teamHours.filter((row) => row.teamId !== qa),
+      })),
+    };
+    const recovered = restoreQuotationTeamFromHistory(current, [previous], qa);
+    expect(recovered?.recoveredHours).toBe(false);
+    expect(recovered?.draft.teams[0]?.collaborators).toBe(1);
+    expect(recovered?.draft.teams[1]?.collaborators).toBe(3);
+    expect(recovered?.draft.phases[0]?.teamHours).toEqual([{ teamId: dev, hours: 80 }]);
+  });
+
   it('no inventa una dotación sin historial y no duplica equipos existentes', () => {
     const baseline = manual();
     expect(restoreQuotationTeamFromHistory(baseline, [baseline], qa)).toBeNull();
