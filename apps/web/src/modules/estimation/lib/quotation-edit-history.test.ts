@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { QuotationDraftData } from '@kora/contracts';
+import { quotationDraftDataSchema, type QuotationDraftData } from '@kora/contracts';
 import {
   QUOTATION_HISTORY_LIMIT, initialQuotationEditHistory,
   quotationEditHistoryReducer, restoreQuotationTeamFromHistory,
@@ -152,7 +152,7 @@ const team = (teamId: string, collaborators: number, duration: number) => ({
   teamId, collaborators, duration, unit: 'week' as const,
   hoursPerWeek: 40, dedicationPercent: 100,
 });
-const manual = (): QuotationDraftData => ({
+const manual = (): QuotationDraftData => quotationDraftDataSchema.parse({
   mode: 'phases', teams: [team(dev, 2, 6), team(qa, 3, 4)],
   phases: [{ name: 'Implementación', startWeek: 1, durationWeeks: 6,
     teamHours: [{ teamId: dev, hours: 80 }, { teamId: qa, hours: 32 }] }],
