@@ -9,6 +9,7 @@ import { QuotationNumericInput } from './QuotationNumericInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
 import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
 import { QuotationTaskDescriptionInput } from './QuotationTaskDescriptionInput';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import { quotationRoadmapWeekOffset, quotationRoadmapWeekTicks } from './quotation-roadmap-weeks';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
 import styles from './QuotationPhaseWorkspace.module.css';
@@ -189,7 +190,7 @@ export function QuotationPhaseWorkspace({
   return (
     <Card className={styles.surface}>
       <div className={styles.head}>
-        <h2>Fases · Módulos</h2>
+        <h2><QuotationHelpLabel topic="phases">Fases · Módulos</QuotationHelpLabel></h2>
         <p>En semanas desde el inicio del proyecto</p>
       </div>
       {needsRoleMapping && (
@@ -207,7 +208,7 @@ export function QuotationPhaseWorkspace({
           aria-label="Fase 0 · Prospecto y levantamiento">
           <div className={styles.phaseHeader}>
             <span className={styles.phaseBadge}>Fase 0</span>
-            <strong>Prospecto y levantamiento</strong>
+            <strong><QuotationHelpLabel topic="phaseZero">Prospecto y levantamiento</QuotationHelpLabel></strong>
             <span className={styles.phaseReadOnly}>Solo lectura</span>
           </div>
           <output className={styles.historicalHours} aria-label="HH consumidas en Fase 0">
@@ -325,8 +326,11 @@ export function QuotationPhaseWorkspace({
                   {tasks.length > 0 && (
                     <div className={styles.tableScroll}>
                       <div className={styles.tasksHeader}>
-                        <span>Tarea</span><span>Descripción detallada</span><span>Equipo</span>
-                        <span>HH</span><span>Fija</span><span/>
+                        <QuotationHelpLabel topic="tasks">Tarea</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskDescription">Descripción detallada</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskTeam">Equipo</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskHours">HH</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="fixed">Fija</QuotationHelpLabel><span/>
                       </div>
                       {tasks.map((task) => (
                         <div className={styles.taskRow} key={task.wbs + ':' + task.role}>
@@ -436,7 +440,9 @@ export function QuotationPhaseWorkspace({
       {displayPhases.length > 0 && (
         <section className={styles.roadmap} aria-labelledby="quotation-roadmap-title">
           <div className={styles.head}>
-            <h3 id="quotation-roadmap-title">Roadmap preliminar</h3>
+            <h3 id="quotation-roadmap-title">
+              <QuotationHelpLabel topic="relativeWeeks">Roadmap preliminar</QuotationHelpLabel>
+            </h3>
             <p>Las fechas se fijan con la fecha de inicio del proyecto</p>
           </div>
           <div className={styles.timeline}>
