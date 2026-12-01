@@ -52,6 +52,17 @@ Las ayudas no ejecutan funciones de negocio ni alteran los valores del formulari
 - `apps/web/src/modules/estimation/lib/quotation-edt-roundtrip-import.ts`: identidad de revisión, validación estructural, vista previa y cambios atómicos.
 - `apps/web/src/modules/estimation/components/quotation-team-weekly-plan.ts`: semanas referenciales y carga orientativa.
 
+## Corrección de coherencia detectada al verificar las fórmulas
+
+Durante esta iteración se detectó una discrepancia **preexistente**, no una regla nueva:
+
+- La API (`quotation-math.ts`) y el editor de capacidad (`quotation-team-capacity-edit.ts`) calculan las HH de modo manual como `colaboradores × semanas × hoursPerWeek`. El porcentaje de dedicación es la representación de esa misma jornada: `20 HH/semana = 50 %`.
+- Las vistas previas del resumen y del plan de pagos, además de algunos resúmenes y planillas exportadas, multiplicaban de nuevo por `dedicationPercent / 100`, haciendo que 20 HH/semana al 50 % se vieran como 10 HH en lugar de 20.
+- **Ajuste aplicado:** se elimina ese multiplicador duplicado en `QuotationCommercialSummary.tsx`, `QuotationCommercialSections.tsx`, `quotation-export.ts` y `quotation-export-template.ts`. Esto no cambia el backend, la EDT IA ni las HH persistidas; **alinea lo que muestra y exporta la UI con las HH que el servidor ya calcula al guardar**.
+- Se añadieron pruebas de regresión en `QuotationCommercialSummary.test.tsx`, `QuotationCommercialSections.test.tsx` y `quotation-export.test.ts`: 1 colaborador × 1 semana × 20 HH/sem al 50 % produce **20 HH**, no 10 HH, en resumen, pagos y Excel.
+
+Esta corrección **sí puede cambiar cifras visibles/exportadas en cotizaciones manuales de dedicación inferior al 100 %**, porque antes estaban subestimadas en frontend. En ese caso se debe comparar con el valor persistido por la API; no interpretar la variación como una modificación de las reglas de cálculo.
+
 ## Archivos implementados
 
 **Nuevos:**
@@ -69,6 +80,7 @@ Las ayudas no ejecutan funciones de negocio ni alteran los valores del formulari
 - `QuotationPlanningAcceptanceCard.tsx`
 - `QuotationAiReviewBanner.tsx`
 - `QuotationWorkspacePage.tsx`
+- `QuotationCommercialSummary.tsx`, `QuotationCommercialSections.tsx`, `quotation-export.ts` y `quotation-export-template.ts` incluyen además la corrección de la doble aplicación de dedicación en modo manual.
 
 **Tests ampliados:** `QuotationTeamsWorkspace.test.tsx`, `QuotationPhaseWorkspace.test.tsx`, `QuotationCommercialSummary.test.tsx`, `QuotationCommercialSections.test.tsx`, `QuotationCommercialLifecycleCard.test.tsx`, `QuotationAiReviewBanner.test.tsx`.
 
