@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { quotationVersionSchema, type QuotationDraftData } from '@kora/contracts';
 import { QuotationCommercialSummary } from './QuotationCommercialSummary';
 
@@ -43,6 +43,30 @@ const baseProps = {
 };
 
 describe('QuotationCommercialSummary · fidelidad comercial sin alterar el cálculo', () => {
+  it('aclara horas cobrables, neto e impuesto sin cambiar cifras', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft,
+      mode: 'team',
+      phaseZeroBillableHours: 4,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 1,
+        hoursPerWeek: 40, dedicationPercent: 100 }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5} />);
+    const totalHelp = screen.getByRole('button', {
+      name: 'Ayuda: Horas totales del proyecto',
+    });
+    fireEvent.focus(totalHelp);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'HH futuras planificadas más HH aprobadas de Fase 0');
+    fireEvent.blur(totalHelp);
+    fireEvent.focus(screen.getByRole('button', { name: 'Ayuda: Importe neto' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('cobro único');
+    expect(screen.getByText('44')).toBeInTheDocument();
+    expect(screen.getByText('22 UF')).toBeInTheDocument();
+  });
+
+
   it('distingue HH de Gemini de las HH aún no distribuidas', () => {
     render(<QuotationCommercialSummary {...baseProps} draft={version.draft} />);
     expect(screen.getByText('Horas totales del proyecto')).toBeInTheDocument();
