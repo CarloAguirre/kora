@@ -40,7 +40,7 @@ import { suggestedKoraTeamForRole } from '../components/quotation-role-team-sugg
 import { QuotationCommercialSections } from '../components/QuotationCommercialSections';
 import { QuotationDraftSaveBar } from '../components/QuotationDraftSaveBar';
 import { QuotationHourlyRateInput } from '../components/QuotationHourlyRateInput';
-import { restoreQuotationTeamFromHistory } from '../lib/quotation-edit-history';
+import { restoreQuotationTeamFromHistory, restoreQuotationWorkforceFromHistory } from '../lib/quotation-edit-history';
 import { useQuotationEditHistory } from '../lib/useQuotationEditHistory';
 import { QuotationAiReviewBanner } from '../components/QuotationAiReviewBanner';
 import { NewProjectQuotationModal } from '../components/NewProjectQuotationModal';
@@ -603,8 +603,21 @@ export function QuotationWorkspacePage() {
   const editMappedCollaborators = (teamId: string, collaborators: number) => {
     if (!editable || !form) return;
     try {
+      const previous = history.state.past.map((entry) => entry.value.draft);
+      const recovered = restoreQuotationWorkforceFromHistory(
+        form.draft, previous, teamId, collaborators);
+      if (recovered) {
+        // Regreso exacto al estado que tenía esa misma dotación: no
+        // recalcular ventanas, HH de TL-GOV ni fechas derivadas.
+        change((current) => ({ ...current, draft: recovered }),
+          'Recuperar planificación previa de colaboradores');
+        inform('Se recuperó la distribución exacta correspondiente a ' +
+          collaborators + ' colaboradores. Revisa y guarda el borrador.');
+        return;
+      }
       const updated = withQuotationTeamEdit(form.draft, teamId, { collaborators });
-      // El número de personas modifica el calendario, nunca las HH de WBS.
+      // Si se editaron otros datos desde entonces, calcular con la EDT actual
+      // sin sobrescribir cambios posteriores. Deshacer sigue disponible.
       applyEdtChanges(replanQuotationEdtForWorkforce(updated),
         'Modificar colaboradores y replanificar EDT');
     } catch (cause) {
