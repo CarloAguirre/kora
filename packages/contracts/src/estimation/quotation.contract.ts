@@ -275,6 +275,8 @@ export const projectQuotationSchema = z.object({
   projectId: uuidSchema,
   versions: z.array(quotationVersionSchema),
   transferredVersionId: uuidSchema.nullable().optional(),
+  /** Consumo aprobado actual del proyecto; no revaloriza snapshots enviados/aprobados. */
+  currentPhaseZeroHours: z.number().nonnegative().optional(),
   /** Timestamp del último evento 'quotation_transferred', no la fecha de edición de la versión. */
   transferredAt: isoDateTimeSchema.nullable().optional(),
 });
