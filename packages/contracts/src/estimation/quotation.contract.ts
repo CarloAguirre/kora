@@ -137,6 +137,8 @@ export const quotationDraftDataSchema = z.object({
     wbs: z.string().regex(/^KT-[a-f0-9-]{36}$/),
     stageCode: z.string().trim().min(1).max(40),
     name: nonEmptyTrimmed(300, 'El nombre de la tarea'),
+    /** Texto comercial propio; opcional para tareas existentes creadas antes de I4. */
+    description: z.string().trim().max(4000).optional(),
     teamId: uuidSchema,
     hours: z.number().positive().max(1000000),
     fixed: z.boolean().default(false),
@@ -146,6 +148,13 @@ export const quotationDraftDataSchema = z.object({
     /** Sin role: ajuste comercial anterior para toda la actividad. */
     role: z.string().trim().min(1).max(120).optional(),
     name: nonEmptyTrimmed(300, 'El nombre de la tarea'),
+  })).max(240).optional(),
+  /** Descripciones editadas por WBS × perfil, sin alterar el texto de Gemini.
+   * Un string vacío es una eliminación explícita de la descripción comercial. */
+  edtTaskDescriptions: z.array(z.object({
+    wbs: z.string().trim().min(1).max(40),
+    role: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(4000),
   })).max(240).optional(),
   /** Fechas relativas y nombre comercial del tramo, sin mutar las etapas Gemini. */
   edtStageSettings: z.array(z.object({
