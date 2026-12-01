@@ -180,8 +180,12 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(callbacks.onEditTaskTeam).toHaveBeenCalledWith('T01.01', 'Fullstack', dev);
     fireEvent.click(screen.getByLabelText('Fija para T01.01 · Fullstack'));
     expect(callbacks.onEditTaskFixed).toHaveBeenCalledWith('T01.01', 'Fullstack', true);
-    fireEvent.change(screen.getByLabelText('HH de T01.01 · Fullstack'),
-      { target: { value: '15.5' } });
+    const taskHours = screen.getByLabelText('HH de T01.01 · Fullstack');
+    fireEvent.change(taskHours, { target: { value: '' } });
+    expect(taskHours).toHaveValue('');
+    fireEvent.change(taskHours, { target: { value: '15,5' } });
+    expect(callbacks.onEditTaskHours).not.toHaveBeenCalled();
+    fireEvent.blur(taskHours);
     expect(callbacks.onEditTaskHours).toHaveBeenCalledWith('T01.01', 'Fullstack', 15.5);
   });
 
