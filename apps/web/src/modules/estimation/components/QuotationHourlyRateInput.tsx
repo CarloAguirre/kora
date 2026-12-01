@@ -34,6 +34,13 @@ export function QuotationHourlyRateInput({ value, disabled, onCommit }: Props) {
       setInvalid(false);
       return;
     }
+    // Una cifra legacy sin redondeo comercial no debe invalidarse por abrir
+    // y cerrar el campo sin modificarla.
+    if (raw.trim() === format(value)) {
+      setRaw(format(value));
+      setInvalid(false);
+      return;
+    }
     const next = raw.trim() === ''
       ? null : parseQuotationNumeric(raw, 0, 1_000_000_000, false, 4);
     if (next === null && raw.trim() !== '') {
