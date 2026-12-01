@@ -4,6 +4,7 @@ import { Card } from '@/shared/components/ui/Card';
 import { Button } from '@/shared/components/ui/Button';
 import { TextField } from '@/shared/components/ui/TextField';
 import { Select } from '@/shared/components/ui/Select';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import styles from './QuotationCommercialSections.module.css';
 
 type Cost = QuotationDraftData['costs'][number];
@@ -74,13 +75,15 @@ export function QuotationCommercialSections({
     <>
       <Card className={styles.surface}>
         <div className={styles.head}>
-          <h2>Licencias y costos externos</h2>
+          <h2><QuotationHelpLabel topic="externalCosts">Licencias y costos externos</QuotationHelpLabel></h2>
           <p>No suman horas</p>
         </div>
         <div className={styles.scroll}>
           <table className={styles.table}>
             <thead><tr>
-              <th>Descripción</th><th>Monto ({currency})</th><th>Cobro</th><th />
+              <th>Descripción</th>
+              <th><QuotationHelpLabel topic="externalCosts">Monto ({currency})</QuotationHelpLabel></th>
+              <th><QuotationHelpLabel topic="externalCosts">Cobro</QuotationHelpLabel></th><th />
             </tr></thead>
             <tbody>
               {draft.costs.map((cost, index) => (
@@ -124,14 +127,17 @@ export function QuotationCommercialSections({
 
       <Card className={styles.surface}>
         <div className={styles.head}>
-          <h2>Plan de pago</h2>
+          <h2><QuotationHelpLabel topic="paymentPlan">Plan de pago</QuotationHelpLabel></h2>
           <p>Mismos tramos comerciales del proyecto</p>
         </div>
         <div className={styles.scroll}>
           <table className={styles.table + ' ' + styles.payment}>
             <thead><tr>
-              <th>Tramo</th><th>%</th><th>Hito de cobro</th>
-              <th>Fase / fecha</th><th>Monto neto</th><th />
+              <th>Tramo</th>
+              <th><QuotationHelpLabel topic="paymentPlan">%</QuotationHelpLabel></th>
+              <th><QuotationHelpLabel topic="paymentPlan">Hito de cobro</QuotationHelpLabel></th>
+              <th>Fase / fecha</th>
+              <th><QuotationHelpLabel topic="net">Monto neto</QuotationHelpLabel></th><th />
             </tr></thead>
             <tbody>
               {draft.paymentPlan.map((payment, index) => (
