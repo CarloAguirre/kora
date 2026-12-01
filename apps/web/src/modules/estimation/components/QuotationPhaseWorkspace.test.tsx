@@ -88,6 +88,19 @@ function renderEditor(custom = draft, historicalHours = 0) {
 afterEach(() => vi.clearAllMocks());
 
 describe('Cotización HTML v5 · fases y tareas', () => {
+  it('ofrece ayuda sobre Fase 0, semanas relativas y tareas WBS×perfil', () => {
+    renderEditor(mappedDraft, 18.5);
+    const phaseHelp = screen.getByRole('button', { name: 'Ayuda: Fase 0: levantamiento aprobado' });
+    fireEvent.focus(phaseHelp);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('no se agregan a las HH');
+    fireEvent.blur(phaseHelp);
+    expect(screen.getByRole('button', { name: 'Ayuda: Semanas relativas' }))
+      .toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Ayuda: Actividad WBS × perfil',
+      hidden: true }).length).toBeGreaterThan(0);
+  });
+
+
   it('muestra Fase 0 con HH históricas sin permitir editar ni sumar a la EDT', () => {
     renderEditor(mappedDraft, 18.5);
     const phase0 = screen.getByRole('region', { name: 'Fase 0 · Prospecto y levantamiento' });
