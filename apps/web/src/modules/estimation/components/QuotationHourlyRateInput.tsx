@@ -42,7 +42,8 @@ export function QuotationHourlyRateInput({ value, disabled, onCommit }: Props) {
       return;
     }
     if (next !== value) onCommit(next);
-    setRaw(format(next));
+    // Reflejar únicamente valores confirmados por el estado del formulario.
+    setRaw(format(value));
     setInvalid(false);
   };
 
