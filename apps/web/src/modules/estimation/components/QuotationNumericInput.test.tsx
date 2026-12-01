@@ -90,8 +90,10 @@ describe('Cotizaciones · entrada numérica natural sin botones de incremento', 
       onCommit={onCommit} />);
     expect(input).toHaveValue('25,');
     fireEvent.blur(input);
-    rerender(<QuotationNumericInput label="HH" value={45} min={0} max={100}
+    expect(onCommit).toHaveBeenCalledWith(25);
+    expect(input).toHaveValue('25');
+    rerender(<QuotationNumericInput label="HH" value={60} min={0} max={100}
       onCommit={onCommit} />);
-    expect(input).toHaveValue('45');
+    expect(input).toHaveValue('60');
   });
 });
