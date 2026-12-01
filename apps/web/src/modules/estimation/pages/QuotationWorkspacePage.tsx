@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, quotationPhaseZeroHasChanged, quotationPhaseZeroForDisplay, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
+import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, withQuotationTaskDescription, quotationPhaseZeroHasChanged, quotationPhaseZeroForDisplay, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
 import { useAuth } from '@/modules/auth/hooks/useAuth';
 import { usePermissions } from '@/modules/auth/hooks/usePermissions';
 import { useProjectDetail } from '@/modules/projects/api/projects.queries';
@@ -532,6 +532,18 @@ export function QuotationWorkspacePage() {
       reportError(cause instanceof Error ? cause.message : 'Nombre de tarea inválido.');
     }
   };
+  const editTaskDescription = (wbs: string, role: string, description: string): boolean => {
+    if (!editable || !form) return false;
+    try {
+      const next = withQuotationTaskDescription(form.draft, wbs, role, description);
+      applyEdtChanges(next);
+      return true;
+    } catch (cause) {
+      reportError(cause instanceof Error ? cause.message :
+        'No se pudo editar la descripción de la tarea.');
+      return false;
+    }
+  };
   const importTaskExcel = async (stageCode: string, phaseName: string, file: File) => {
     if (!editable || !form) return;
     try {
@@ -862,6 +874,7 @@ export function QuotationWorkspacePage() {
                       onAddTask={addCommercialTask}
                       onDeleteTask={removeCommercialTask}
                       onEditTaskName={editTaskName}
+                      onEditTaskDescription={editTaskDescription}
                       onImportTaskExcel={importTaskExcel}
                       onRemoveCommercialPhase={removeCommercialPhase}
                       onEditGroupHours={adjustEdtGroupHours}
