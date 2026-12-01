@@ -65,7 +65,19 @@ const show = (v = version, proj = project, unsaved = false) =>
   render(<QuotationCommercialLifecycleCard project={proj} quotation={quotation}
     version={v} canOperate hasUnsavedChanges={unsaved}/>);
 
-describe('Ciclo comercial separado · Kora', () => {
+describe('Ciclo comercial separado · Kora', () => {  it('muestra ayuda sobre traspaso sin autorizar una versión no aprobada', () => {
+    render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
+      version={{ ...version, status: 'approved', aiReviewStatus: 'accepted' }}
+      canOperate embedded showAiAcceptance={false} />);
+    const help = screen.getByRole('button', { name: 'Ayuda: Traspasar al proyecto' });
+    fireEvent.focus(help);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'posterior a la aprobación del cliente');
+    expect(mocks.transferApproved).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Traspasar al proyecto' })).toBeInTheDocument();
+  });
+
+
   it('no permite traspasar una versión aprobada si las HH de Fase 0 cambiaron después', () => {
     render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
       version={{ ...version, status: 'approved', aiReviewStatus: 'accepted' }}
