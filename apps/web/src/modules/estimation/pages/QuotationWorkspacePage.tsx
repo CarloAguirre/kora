@@ -708,7 +708,20 @@ export function QuotationWorkspacePage() {
 
         {project && !quotationQuery.isLoading && !quotationQuery.error && (
           <div className={styles.layout}>
-            <section className={styles.main}>
+            <section className={styles.main}
+              onFocusCapture={(event) => {
+                const target = event.target;
+                if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+                  // Un foco de edición equivale a una operación, no a N teclas.
+                  typingGroup.current = 'field:' +
+                    (target.getAttribute('aria-label') || target.id ||
+                      target.getAttribute('name') || 'texto');
+                }
+              }}
+              onBlurCapture={() => {
+                typingGroup.current = null;
+                history.endGroup();
+              }}>
               <Card>
                 <div className={styles.identityHeading}>
                   <div>
@@ -742,6 +755,34 @@ export function QuotationWorkspacePage() {
                       onClick={() => void newVersion()}>En blanco</Button>
                   </>}
                 </div>
+                {selected && editable && (
+                  <div className={styles.historyActions} aria-label="Historial de cambios de la cotización">
+                    <Button variant="outline" size="sm" onClick={undoChange}
+                      disabled={saveDraft.isPending || !history.state.past.length}
+                      title={history.state.past.length
+                        ? 'Deshacer: ' + history.state.past[history.state.past.length - 1]!.label
+                        : 'No hay cambios anteriores'}>
+                      ↶ Deshacer
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={redoChange}
+                      disabled={saveDraft.isPending || !history.state.future.length}
+                      title={history.state.future.length
+                        ? 'Rehacer: ' + history.state.future[0]!.label
+                        : 'No hay cambios para rehacer'}>
+                      ↷ Rehacer
+                    </Button>
+                    <span>{history.state.past.length} de 40 pasos disponibles ·
+                      historial local de esta revisión</span>
+                  </div>
+                )}
+                {history.state.restored && editable && (
+                  <p role="status" className={styles.historyRestored}>
+                    Se recuperó exactamente el estado anterior de la cotización,
+                    incluyendo colaboradores, tareas, HH y semanas.
+                    Es un estado local: al guardar o traspasar se aplicarán las
+                    validaciones comerciales vigentes.
+                  </p>
+                )}
                 {selected && form && <>
                   <div className={styles.identityFields}>
                     <TextField label="Nombre de la versión" value={form.name} maxLength={200} disabled={!editable}
