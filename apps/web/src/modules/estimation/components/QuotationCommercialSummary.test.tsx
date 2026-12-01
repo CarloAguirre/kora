@@ -146,4 +146,22 @@ describe('QuotationCommercialSummary · fidelidad comercial sin alterar el cálc
     expect(screen.getByText('4 semanas · 2 fases')).toBeInTheDocument();
     expect(screen.getByText('50')).toBeInTheDocument();
   });
+  it('muestra HH nuevas de levantamiento pendientes de guardar sin alterar las HH futuras', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft, mode: 'phases', phaseZeroBillableHours: 17,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 2,
+        hoursPerWeek: 40, dedicationPercent: 100 }],
+      phases: [{ name: 'Desarrollo', startWeek: 1, durationWeeks: 2,
+        teamHours: [{ teamId, hours: 80 }] }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5} dirty historicalSyncPending historicalHours={17} />);
+    expect(screen.getByText('97')).toBeInTheDocument();
+    expect(screen.getByText('17 HH')).toBeInTheDocument();
+    expect(screen.getByText('80 HH')).toBeInTheDocument();
+    expect(screen.getByText('48,5 UF')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Se actualizaron las HH aprobadas de levantamiento');
+  });
+
 });
