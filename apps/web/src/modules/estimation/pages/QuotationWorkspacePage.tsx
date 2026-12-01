@@ -34,6 +34,8 @@ import { buildQuotationRedistributionPreview, type QuotationRedistributionPrevie
 import { buildQuotationTeamCapacityEdit, type QuotationTeamCapacityField } from '../lib/quotation-team-capacity-edit';
 import { quotationAiAcceptanceBlockReason } from '../components/quotation-ai-acceptance';
 import { readQuotationTaskExcel } from '../lib/quotation-task-excel';
+import { readQuotationEdtRoundtripExcel, type QuotationEdtImportPreview } from '../lib/quotation-edt-roundtrip-import';
+import { QuotationEdtImportPreviewDialog } from '../components/QuotationEdtImportPreviewDialog';
 import { downloadQuotationExcel, downloadQuotationPowerPoint } from '../lib/quotation-export';
 import { emptyQuotationTeam, withQuotationTeamEdit } from '../lib/quotation-blank-team';
 import { suggestedKoraTeamForRole } from '../components/quotation-role-team-suggestions';
@@ -80,6 +82,9 @@ export function QuotationWorkspacePage() {
   const typingGroup = useRef<string | null>(null);
   const [newQuotationOpen, setNewQuotationOpen] = useState(false);
   const [exporting, setExporting] = useState<'pptx' | 'xlsx' | null>(null);
+  const [edtImporting, setEdtImporting] = useState(false);
+  const [edtImportPreview, setEdtImportPreview] = useState<QuotationEdtImportPreview | null>(null);
+  const edtFileInput = useRef<HTMLInputElement>(null);
   const [roleMappingOpen, setRoleMappingOpen] = useState(false);
   const [teamView, setTeamView] = useState<'team' | 'phases'>('phases');
   const [hourPreview, setHourPreview] = useState<QuotationRedistributionPreview | null>(null);
@@ -137,6 +142,7 @@ export function QuotationWorkspacePage() {
     history.reset(selected ? fromVersion(selected) : null);
     typingGroup.current = null;
     setHourPreview(null);
+    setEdtImportPreview(null);
 
     setTeamView(selected?.draft.aiPoc?.edt || selected?.draft.mode === 'phases'
       ? 'phases' : 'team');
@@ -689,6 +695,55 @@ export function QuotationWorkspacePage() {
             teamHours: phase.teamHours.filter((item) => item.teamId !== teamId),
           })) }, checked ? 'Incorporar equipo' : 'Quitar equipo');
   };
+  const importEdtExcel = async (file?: File) => {
+    if (!file) return;
+    if (!selected || !form || !project || !editable || !form.draft.aiPoc?.edt) {
+      reportError('Selecciona una cotización IA editable antes de importar.');
+      return;
+    }
+    if (commercialDirty || saveDraft.isPending || edtImporting) {
+      reportError('Guarda o descarta los cambios antes de importar el Excel consolidado.');
+      return;
+    }
+    setEdtImporting(true);
+    try {
+      const version = { ...selected, draft: form.draft };
+      const preview = await readQuotationEdtRoundtripExcel(file, {
+        project, version, teamNames: teamById,
+      });
+      setEdtImportPreview(preview);
+      inform(preview.changes.length
+        ? 'Excel validado. Revisa las diferencias antes de aplicar.'
+        : 'Excel validado; no se detectaron cambios en la EDT.');
+    } catch (error) {
+      reportError(error instanceof Error ? error.message :
+        'No fue posible validar el Excel consolidado.');
+    } finally {
+      setEdtImporting(false);
+    }
+  };
+  const applyImportedEdt = () => {
+    const preview = edtImportPreview;
+    if (!preview || !form || !selected || !editable ||
+        dirty || commercialDirty || saveDraft.isPending ||
+        form.draft !== preview.sourceDraft ||
+        selected.id !== preview.versionId || selected.revision !== preview.revision) {
+      setEdtImportPreview(null);
+      reportError('La cotización cambió desde que se leyó el Excel. ' +
+        'Guarda o descarta los ajustes y vuelve a importar.');
+      return;
+    }
+    if (!preview.changes.length) {
+      setEdtImportPreview(null);
+      return;
+    }
+    // Resultado completo ya validado: un solo cambio en el historial I6.
+    change((current) => ({ ...current, draft: preview.nextDraft }),
+      'Importar diferencias EDT del Excel consolidado');
+    setEdtImportPreview(null);
+    inform(preview.changes.length + ' diferencias aplicadas al borrador. ' +
+      'Revisa la EDT y pulsa Guardar ajustes para persistir.');
+  };
   const exportQuotation = async (format: 'pptx' | 'xlsx') => {
     if (!project || !selected || exporting) return;
     if (commercialDirty) {
@@ -727,17 +782,40 @@ export function QuotationWorkspacePage() {
           <div className={styles.projectHeading}>
             <h1 className={styles.projectTitle}>{project.name}</h1>
             {selected && (
-              <DropdownMenu align="right"
-                trigger={({ onClick, open }) => (
-                  <Button variant="outline" size="sm" onClick={onClick}
-                    disabled={Boolean(exporting)} loading={Boolean(exporting)}
-                    aria-haspopup="menu" aria-expanded={open}>Exportar ▾</Button>
+              <div className={styles.headingActions}>
+                {editable && selected.draft.aiPoc?.edt && (
+                  <>
+                    <input ref={edtFileInput} type="file" hidden
+                      accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      aria-label="Seleccionar Excel EDT consolidado"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        void importEdtExcel(file);
+                      }}/>
+                    <Button variant="outline" size="sm"
+                      onClick={() => edtFileInput.current?.click()}
+                      loading={edtImporting}
+                      disabled={edtImporting || saveDraft.isPending || commercialDirty || Boolean(exporting)}
+                      title={commercialDirty
+                        ? 'Guarda primero los ajustes de esta revisión.'
+                        : 'Importar Excel corporativo EDT de esta misma revisión, con vista previa.'}>
+                      Importar EDT (.xlsx)
+                    </Button>
+                  </>
                 )}
-                items={[
-                  { key: 'pptx', label: 'PowerPoint (.pptx)', onSelect: () => { void exportQuotation('pptx'); } },
-                  { key: 'xlsx', label: 'Excel (.xlsx)', onSelect: () => { void exportQuotation('xlsx'); } },
-                ]}
-              />
+                <DropdownMenu align="right"
+                  trigger={({ onClick, open }) => (
+                    <Button variant="outline" size="sm" onClick={onClick}
+                      disabled={Boolean(exporting || edtImporting)} loading={Boolean(exporting)}
+                      aria-haspopup="menu" aria-expanded={open}>Exportar ▾</Button>
+                  )}
+                  items={[
+                    { key: 'pptx', label: 'PowerPoint (.pptx)', onSelect: () => { void exportQuotation('pptx'); } },
+                    { key: 'xlsx', label: 'Excel (.xlsx)', onSelect: () => { void exportQuotation('xlsx'); } },
+                  ]}
+                />
+              </div>
             )}
           </div>
         )}
@@ -1152,6 +1230,11 @@ export function QuotationWorkspacePage() {
               }}/>
           )}
         </Modal>
+        <QuotationEdtImportPreviewDialog
+          preview={edtImportPreview}
+          onCancel={() => setEdtImportPreview(null)}
+          onApply={applyImportedEdt}
+        />
         <QuotationHoursRedistributionDialog
           preview={hourPreview}
           teamName={hourPreview ? teamById.get(hourPreview.teamKey) ??
