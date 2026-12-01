@@ -31,7 +31,7 @@ describe('I7 · integración de importación consolidada en cotizaciones', () =>
     expect(page).toContain('const applyImportedEdt = () => {');
     expect(page).toContain('draft: preview.nextDraft');
     expect(page).toContain("'Importar diferencias EDT del Excel consolidado'");
-    expect(page).toContain('Guarda ajustes para persistir.');
+    expect(page).toContain('Guardar ajustes para persistir.');
     expect(page).toContain('saveDraft.mutateAsync');
     expect(page).not.toContain('saveDraft.mutateAsync({ input: preview.nextDraft');
   });
