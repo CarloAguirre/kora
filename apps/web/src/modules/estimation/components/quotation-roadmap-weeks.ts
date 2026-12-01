@@ -16,7 +16,7 @@ export function quotationRoadmapWeekTicks(horizon: number): number[] {
   for (let week = 1; week <= last; week += interval) weeks.push(week);
   if (weeks[weeks.length - 1] !== last) {
     // Avoid two nearly coincident labels near the right edge.
-    if (last - weeks[weeks.length - 1]! < interval / 2 && weeks.length > 1)
+    if (last - weeks[weeks.length - 1]! <= interval / 2 && weeks.length > 1)
       weeks.pop();
     weeks.push(last);
   }
