@@ -39,6 +39,7 @@ import { emptyQuotationTeam, withQuotationTeamEdit } from '../lib/quotation-blan
 import { suggestedKoraTeamForRole } from '../components/quotation-role-team-suggestions';
 import { QuotationCommercialSections } from '../components/QuotationCommercialSections';
 import { QuotationDraftSaveBar } from '../components/QuotationDraftSaveBar';
+import { QuotationHourlyRateInput } from '../components/QuotationHourlyRateInput';
 import { QuotationAiReviewBanner } from '../components/QuotationAiReviewBanner';
 import { NewProjectQuotationModal } from '../components/NewProjectQuotationModal';
 import styles from './QuotationWorkspacePage.module.css';
@@ -52,7 +53,6 @@ const fromVersion = (version: QuotationVersion): Form => ({
     ? synchronizeQuotationEdtTeamLoad(structuredClone(version.draft))
     : structuredClone(version.draft),
 });
-const numeric = (value: string): number => Math.max(0, Number(value) || 0);
 
 const emptyTeam = emptyQuotationTeam;
 
@@ -795,9 +795,9 @@ export function QuotationWorkspacePage() {
                   <Card>
                      <div className={styles.cardTitle}><h2>Valor HH del proyecto</h2></div>
                      <div className={styles.priceGrid}>
-                       <TextField label="Valor HH" type="number" min={0} step="0.0001" placeholder="Ej. 0,62"
-                         value={form.hourlyRate ?? ''} disabled={!editable}
-                         onChange={(e) => change((current) => ({ ...current, hourlyRate: e.target.value === '' ? null : numeric(e.target.value) }))} />
+                       <QuotationHourlyRateInput value={form.hourlyRate}
+                         disabled={!editable}
+                         onCommit={(hourlyRate) => change((current) => ({ ...current, hourlyRate }))} />
                        <Select label="Moneda" value={form.currency} disabled={!editable}
                          options={[{ value: 'UF', label: 'UF' }, { value: 'CLP', label: 'CLP' }, { value: 'USD', label: 'USD' }]}
                          onChange={(e) => change((current) => ({ ...current, currency: e.target.value as Form['currency'] }))} />
