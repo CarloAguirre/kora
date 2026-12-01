@@ -40,6 +40,15 @@ const MAX_EXCEL_BYTES = 10_000_000;
 const MAX_ROWS = 2000;
 const label = (value: unknown): string =>
   value === null || value === undefined ? '' : String(value).trim();
+/** El exportador protege textos que comienzan con =, +, - o @
+ * ante fórmulas en Excel. No interpretar esa protección como edición.
+ */
+const exportedText = (text: string): string =>
+  /^[=+\\-@\\t\\r]/.test(text) ? "'" + text : text;
+const inputText = (value: unknown, previous: string): string => {
+  const text = label(value);
+  return text === exportedText(previous) ? previous : text;
+};
 const cents = (value: number) => Math.round(value * 100);
 const hh = (value: number) => String(Math.round(value * 100) / 100);
 
@@ -201,18 +210,18 @@ export function previewQuotationEdtWorkbook(
       [3, row.module], [4, ''], [6, row.references.join('; ')], [7, row.role],
     ];
     for (const [col, expected] of immutable) {
-      if (label(cells[col]) !== expected) {
+      if (inputText(cells[col], expected) !== expected) {
         throw new Error('Se modificó una columna estructural de la fila ' +
           rowNumber + ' (' + expectedHeaders[col] + '). ' +
           'Solo se admiten Actividad, Equipo, HH y Descripción específica.');
       }
     }
-    const name = label(cells[5]);
+    const name = inputText(cells[5], row.name);
     if (!name || name.length > 300) {
       throw new Error('Nombre de actividad vacío o mayor de 300 caracteres en F' +
         rowNumber);
     }
-    const description = label(cells[15]);
+    const description = inputText(cells[15], row.description);
     if (description.length > 4000) {
       throw new Error('La descripción supera 4000 caracteres en P' + rowNumber);
     }
@@ -282,6 +291,10 @@ export function previewQuotationEdtWorkbook(
   if (!changes.length) {
     return { filename, versionId: version.id, revision: version.revision,
       sourceDraft: version.draft, nextDraft: version.draft, changes: [] };
+  }
+  if (removed.length === totalPerWbs.size) {
+    throw new Error('No se pueden excluir todas las actividades de la EDT. ' +
+      'Conserva al menos una actividad para mantener una cotización estimable.');
   }
   let next = version.draft;
   // Una única transformación en memoria. Si cualquier validación falla,
