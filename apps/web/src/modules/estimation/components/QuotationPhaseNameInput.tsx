@@ -77,7 +77,7 @@ export function QuotationPhaseNameInput({ value, disabled = false, onCommit }: P
       />
       {error && <span role="alert" className={styles.phaseNameError}>
         {error}
-      </span>
+      </span>}
     </>
   );
 }
