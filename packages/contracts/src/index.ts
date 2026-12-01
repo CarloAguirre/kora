@@ -19,6 +19,7 @@ export * from './admin/legacy-import.contract';
 
 export * from './estimation/estimation.contract';
 export * from './estimation/quotation.contract';
+export * from './estimation/quotation-phase-zero';
 export * from './estimation/analysis-artifact.contract';
 export * from './estimation/quotation-transfer-preview.contract';
 export * from './estimation/quotation-transfer-sold-hours';
