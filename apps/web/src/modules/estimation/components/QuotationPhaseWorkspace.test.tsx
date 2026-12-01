@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { quotationDraftDataSchema, quotationReferenceEdtSchema } from '@kora/contracts';
 import {
   QuotationPhaseWorkspace, referenceTasksForPhase, referencePhasesFromEdt,
@@ -164,6 +164,78 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(screen.getByText('15 HH · semanas 1 a 2')).toBeInTheDocument();
     expect(screen.queryByText(/Planificación propuesta por Gemini/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Fase 1 la crea Kora/)).not.toBeInTheDocument();
+  });
+
+  it('muestra en el encabezado S1–S6 con marcas alineadas a una fase S3–S6', () => {
+    const manuallyPlanned = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [
+        { name: 'Diseño', startWeek: 1, durationWeeks: 2, teamHours: [] },
+        { name: 'Desarrollo', startWeek: 3, durationWeeks: 4, teamHours: [] },
+      ],
+    });
+    render(<QuotationPhaseWorkspace phases={manuallyPlanned.phases}
+      teams={manuallyPlanned.teams} teamNames={teams} editable
+      onEditPhase={callbacks.onEditPhase} onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const roadmap = screen.getByRole('region', { name: 'Roadmap preliminar por semanas' });
+    const header = within(roadmap).getByRole('group', {
+      name: 'Semanas relativas del roadmap',
+    });
+    expect(within(header).getAllByText(/^S[1-6]$/))
+      .toHaveLength(6);
+    const week3 = within(header).getByLabelText('Semana 3');
+    expect(week3).toHaveStyle({ left: (2 / 6 * 100) + '%' });
+    const track = within(roadmap).getByLabelText('Desarrollo, semanas 3 a 6');
+    const bar = track.children[1] as HTMLElement;
+    expect(bar).toHaveStyle({
+      left: (2 / 6 * 100) + '%',
+      width: (4 / 6 * 100) + '%',
+    });
+    // Guías verticales debajo del encabezado (S2 a S6).
+    expect(track.children[0]?.children).toHaveLength(5);
+  });
+
+  it('visualiza la última semana parcial sin mover ni estirar su barra', () => {
+    const partiallyPlanned = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [
+        { name: 'Entrega', startWeek: 3, durationWeeks: 1.5, teamHours: [] },
+      ],
+    });
+    render(<QuotationPhaseWorkspace phases={partiallyPlanned.phases}
+      teams={partiallyPlanned.teams} teamNames={teams} editable
+      onEditPhase={callbacks.onEditPhase} onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const header = screen.getByRole('group', { name: 'Semanas relativas del roadmap' });
+    expect(within(header).getAllByText(/^S[1-4]$/)).toHaveLength(4);
+    expect(within(header).getByLabelText('Semana 4'))
+      .toHaveStyle({ left: (3 / 3.5 * 100) + '%' });
+    const track = screen.getByLabelText('Entrega, semanas 3 a 3.5');
+    expect(track.children[1]).toHaveStyle({
+      left: (2 / 3.5 * 100) + '%',
+      width: (1.5 / 3.5 * 100) + '%',
+    });
+  });
+
+  it('actualiza las semanas del encabezado al cambiar la planificación', () => {
+    const initial = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [{ name: 'Construcción', startWeek: 1, durationWeeks: 6, teamHours: [] }],
+    });
+    const props = {
+      teams: initial.teams, teamNames: teams, editable: true,
+      onEditPhase: callbacks.onEditPhase, onAddPhase: callbacks.onAddPhase,
+      onRemovePhase: callbacks.onRemovePhase,
+    };
+    const { rerender } = render(<QuotationPhaseWorkspace phases={initial.phases} {...props}/>);
+    const header = screen.getByRole('group', { name: 'Semanas relativas del roadmap' });
+    expect(within(header).getByLabelText('Semana 6')).toBeInTheDocument();
+    rerender(<QuotationPhaseWorkspace phases={[
+      { name: 'Construcción', startWeek: 1, durationWeeks: 3, teamHours: [] },
+    ]} {...props}/>);
+    expect(within(header).queryByLabelText('Semana 6')).not.toBeInTheDocument();
+    expect(within(header).getByLabelText('Semana 3')).toBeInTheDocument();
   });
 
   it('muestra grilla de seis columnas con descripción, equipos reales, HH y Fija', () => {
