@@ -62,6 +62,46 @@ const renderTeams = (draft: typeof manual, view: 'team' | 'phases' = 'team') =>
     view={view} {...handlers}/>);
 
 describe('Equipos · fuente visual prototipo HTML v5', () => {
+  it('admite Supr y escritura completa de colaboradores EDT antes de replanificar', () => {
+    handlers.onEditMappedCollaborators.mockClear();
+    renderTeams(mappedEdtDraft);
+    const input = screen.getByRole('textbox', { name: 'Colaboradores de Desarrollo' });
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input).toHaveValue('');
+    expect(handlers.onEditMappedCollaborators).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '12' } });
+    expect(handlers.onEditMappedCollaborators).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditMappedCollaborators).toHaveBeenCalledOnce();
+    expect(handlers.onEditMappedCollaborators).toHaveBeenCalledWith(dev, 12);
+  });
+
+  it('pospone el cambio de duración EDT hasta salir del campo', () => {
+    handlers.onEditMappedDuration.mockClear();
+    renderTeams(mappedEdtDraft);
+    const input = screen.getByRole('textbox', { name: 'Duración de Desarrollo' });
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '15' } });
+    expect(handlers.onEditMappedDuration).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditMappedDuration).toHaveBeenCalledOnce();
+    expect(handlers.onEditMappedDuration).toHaveBeenCalledWith(dev, 15);
+  });
+
+  it('permite añadir colaboradores a un equipo manual todavía inactivo sin botones spinner', () => {
+    handlers.onEditTeam.mockClear();
+    renderTeams(manual);
+    const input = screen.getByRole('textbox', { name: 'Colaboradores de QA' });
+    expect(input).toBeEnabled();
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '20' } });
+    expect(handlers.onEditTeam).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditTeam).toHaveBeenCalledWith(qa, { collaborators: 20 });
+  });
+
   it('presenta un único switch continuo y conserva la EDT al alternarlo', () => {
     renderTeams(mappedEdtDraft, 'phases');
     const group = screen.getByRole('radiogroup', { name: 'Vista de equipos' });
