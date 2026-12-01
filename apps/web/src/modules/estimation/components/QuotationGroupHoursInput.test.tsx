@@ -7,8 +7,8 @@ describe('HH de encabezado · redistribución atómica', () => {
     const onCommit = vi.fn();
     render(<QuotationGroupHoursInput value={40} onCommit={onCommit}
       label="HH del equipo Tech Lead"/>);
-    const input = screen.getByRole('spinbutton', { name: 'HH del equipo Tech Lead' });
-    fireEvent.focus(input);
+    const input = screen.getByRole('textbox', { name: 'HH del equipo Tech Lead' });
+    input.focus();
     fireEvent.change(input, { target: { value: '39.99' } });
     fireEvent.change(input, { target: { value: '39.98' } });
     expect(onCommit).not.toHaveBeenCalled();
@@ -21,8 +21,8 @@ describe('HH de encabezado · redistribución atómica', () => {
     const onCommit = vi.fn();
     render(<QuotationGroupHoursInput value={40} onCommit={onCommit}
       label="HH de fase"/>);
-    const input = screen.getByRole('spinbutton', { name: 'HH de fase' });
-    fireEvent.focus(input);
+    const input = screen.getByRole('textbox', { name: 'HH de fase' });
+    input.focus();
     fireEvent.change(input, { target: { value: '3' } });
     fireEvent.change(input, { target: { value: '39' } });
     fireEvent.change(input, { target: { value: '39.5' } });
@@ -36,15 +36,15 @@ describe('HH de encabezado · redistribución atómica', () => {
     const onCommit = vi.fn();
     render(<QuotationGroupHoursInput value={40} onCommit={onCommit}
       label="HH de fase"/>);
-    const input = screen.getByRole('spinbutton', { name: 'HH de fase' });
-    fireEvent.focus(input);
+    const input = screen.getByRole('textbox', { name: 'HH de fase' });
+    input.focus();
     fireEvent.change(input, { target: { value: '1' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(onCommit).not.toHaveBeenCalled();
-    fireEvent.focus(input);
+    input.focus();
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.blur(input);
     expect(onCommit).not.toHaveBeenCalled();
-    expect(input).toHaveValue(40);
+    expect(input).toHaveValue('40');
   });
 });
