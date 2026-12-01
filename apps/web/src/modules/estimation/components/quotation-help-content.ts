@@ -98,6 +98,10 @@ export const quotationHelp = {
     title: 'Plan de pago',
     body: 'Los porcentajes de los tramos deben sumar 100 % para enviar o aprobar. El monto neto referencial de cada tramo se calcula como neto × porcentaje / 100; el hito señala cuándo se espera cobrar.',
   },
+  lifecycle: {
+    title: 'Ciclo comercial',
+    body: 'La revisión IA, el envío comercial, la aprobación del cliente y el traspaso son etapas distintas. Un borrador editado debe guardarse antes de avanzar; el proyecto solo cambia al realizar el traspaso autorizado.',
+  },
   aiAcceptance: {
     title: 'Aceptar propuesta IA',
     body: 'Confirma que la propuesta y su asignación de perfiles fueron revisadas. No aprueba al cliente, no traspasa tareas al proyecto y no ejecuta el Roadmap operativo.',
