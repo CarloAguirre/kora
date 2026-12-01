@@ -136,6 +136,7 @@ export function MyProjectBitacora({ project }: { project: CollaboratorProjectDet
       projectId={project.id}
       modules={project.modules}
       initialType="observacion"
+      allowMilestone={false}
       onClose={() => setAddOpen(false)}
       onSuccess={(message) => { setPage(1); setFilter('all'); setSearch(''); setFrom(''); setTo(''); toast.success(message); }}
     />

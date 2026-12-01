@@ -432,13 +432,13 @@ export class ProjectsController {
   }
 
   /**
-   * `projects:read_assigned` también da acceso: un líder sin `projects:manage`
-   * puede agregar observaciones, pero solo a proyectos donde participa — lo
-   * decide `AddProjectObservationUseCase`, igual que `GetProjectUseCase` para
-   * la lectura.
+   * `projects:read_assigned` y `hours:read_own` también dan acceso: un líder o
+   * colaborador sin `projects:manage` puede agregar registros, pero solo a
+   * proyectos donde participa — y el colaborador nunca un Hito. Lo decide
+   * `AddProjectObservationUseCase`, igual que `GetProjectUseCase` para la lectura.
    */
   @Post(':id/observations')
-  @RequireAnyPermission('projects:manage', 'projects:read_assigned')
+  @RequireAnyPermission('projects:manage', 'projects:read_assigned', 'hours:read_own')
   @HttpCode(HttpStatus.CREATED)
   async addProjectObservation(
     @Param('id') id: string,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { CollaboratorProjectDetail } from '@kora/contracts';
 import { MyProjectBitacora } from './MyProjectBitacora';
 
@@ -34,6 +34,8 @@ describe('Bitácora del colaborador: alta de registros', () => {
     const dialog = screen.getByRole('dialog', { name: 'Agregar registro a la bitácora' });
     expect(dialog).toBeInTheDocument();
     expect(screen.getByLabelText('Tipo de registro')).toHaveValue('observacion');
+    // El colaborador registra todo salvo Hitos (cierran fases: decisión de líder/PMO).
+    expect(within(screen.getByLabelText('Tipo de registro')).queryByRole('option', { name: 'Hito' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Fase relacionada (opcional)')).toHaveTextContent('Fase 1 — Diseño UX');
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog', { name: 'Agregar registro a la bitácora' })).not.toBeInTheDocument();

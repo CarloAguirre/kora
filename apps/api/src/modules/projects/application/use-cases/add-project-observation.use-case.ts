@@ -49,6 +49,15 @@ export class AddProjectObservationUseCase
     command: AddProjectObservationCommand,
   ): Promise<Result<{ id: string }, ApplicationError>> {
     if (command.data.type === 'cambio_proyecto') return err(new ProjectObservationTypeNotAllowedError());
+    // Un Hito puede cerrar una fase: es una decisión de gestión (líder/PMO/admin),
+    // no del colaborador que solo registra lo que pasa en el proyecto.
+    if (
+      command.data.type === 'hito' &&
+      !command.actorPermissions.includes('projects:manage') &&
+      !command.actorPermissions.includes('projects:read_assigned')
+    ) {
+      return err(new ForbiddenError('No tienes permiso para registrar hitos.', 'PROJECT_MILESTONE_NOT_ALLOWED'));
+    }
 
     const project = await this.projects.findById(command.projectId);
     if (!project || project.isDeleted) return err(new ProjectNotFoundError(command.projectId));

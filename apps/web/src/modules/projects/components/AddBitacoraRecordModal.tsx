@@ -40,6 +40,8 @@ export interface AddBitacoraRecordModalProps {
   onSuccess: (message: string) => void;
   /** Tipo inicial según el contexto; el formulario PMO conserva Hito por defecto. */
   initialType?: ProjectObservationType;
+  /** `false` en la vista del colaborador: puede registrar todo salvo Hitos (la API también lo rechaza). */
+  allowMilestone?: boolean;
 }
 
 /**
@@ -49,9 +51,10 @@ export interface AddBitacoraRecordModalProps {
  * `BitacoraMiniCard` (resumen en la pestaña Resumen) lo abren igual.
  */
 export function AddBitacoraRecordModal({
-  open, projectId, modules, onClose, onSuccess, initialType = 'hito',
+  open, projectId, modules, onClose, onSuccess, initialType = 'hito', allowMilestone = true,
 }: AddBitacoraRecordModalProps) {
   const addObservation = useAddProjectObservation();
+  const typeOptions = allowMilestone ? TYPE_OPTIONS : TYPE_OPTIONS.filter((option) => option.value !== 'hito');
 
   const moduleOptions = modules.map((module, index) => ({ value: module.id, label: `Fase ${index + 1} — ${module.name}` }));
 
@@ -104,7 +107,7 @@ export function AddBitacoraRecordModal({
             <span>{errors.root.message}</span>
           </div>
         )}
-        <Select label="Tipo de registro" options={TYPE_OPTIONS} {...register('type')} />
+        <Select label="Tipo de registro" options={typeOptions} {...register('type')} />
         <TextField label="Título" placeholder="Ej: Cliente confirma alcance del módulo" errorText={errors.title?.message} {...register('title')} />
         <div className={styles.field}>
           <label className={styles.fieldLabel} htmlFor="add-bitacora-message">
