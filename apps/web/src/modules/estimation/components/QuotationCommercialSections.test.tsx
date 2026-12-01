@@ -40,6 +40,19 @@ const version = quotationVersionSchema.parse({
   updatedAt: '2026-11-02T10:00:00.000Z',
 });
 describe('Cotización v5 · costos, pagos y supuestos', () => {
+  it('calcula pago manual usando 20 HH/sem al 50 %, sin multiplicar otra vez por 0,5', () => {
+    const manual = quotationDraftDataSchema.parse({
+      ...draft, aiPoc: null, mode: 'team', phases: [], costs: [],
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 1,
+        hoursPerWeek: 20, dedicationPercent: 50 }],
+      paymentPlan: [{ name: 'Entrega única', percent: 100, trigger: 'approval' }],
+    });
+    render(<QuotationCommercialSections version={version} draft={manual}
+      rate={1} currency="UF" editable onDraftChange={vi.fn()} />);
+    expect(screen.getByText('20 UF')).toBeInTheDocument();
+  });
+
+
   it('distingue costos únicos de recurrentes y explica el pago porcentual', () => {
     render(<QuotationCommercialSections version={version} draft={draft}
       rate={0.62} currency="UF" editable onDraftChange={vi.fn()} />);
