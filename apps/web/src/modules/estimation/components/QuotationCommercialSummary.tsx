@@ -18,7 +18,7 @@ function preview(draft: QuotationDraftData, rate: number | null, tax: 'iva19' | 
     teamId: team.teamId,
     hours: draft.mode === 'team'
       ? team.collaborators * (team.unit === 'day' ? team.duration / 5 : team.duration) *
-        team.hoursPerWeek * team.dedicationPercent / 100
+        team.hoursPerWeek
       : draft.phases.reduce((sum, phase) =>
         sum + phase.teamHours.filter((row) => row.teamId === team.teamId && active.has(row.teamId))
           .reduce((acc, row) => acc + row.hours, 0), 0),
