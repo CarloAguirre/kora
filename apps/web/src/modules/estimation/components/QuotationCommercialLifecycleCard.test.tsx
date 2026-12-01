@@ -65,10 +65,11 @@ const show = (v = version, proj = project, unsaved = false) =>
   render(<QuotationCommercialLifecycleCard project={proj} quotation={quotation}
     version={v} canOperate hasUnsavedChanges={unsaved}/>);
 
-describe('Ciclo comercial separado · Kora', () => {  it('muestra ayuda sobre traspaso sin autorizar una versión no aprobada', () => {
+describe('Ciclo comercial separado · Kora', () => {
+  it('muestra ayuda sobre traspaso sin autorizar una versión no aprobada', () => {
     render(<QuotationCommercialLifecycleCard project={project} quotation={quotation}
       version={{ ...version, status: 'approved', aiReviewStatus: 'accepted' }}
-      canOperate embedded showAiAcceptance={false} />);
+      canOperate hasUnsavedChanges={false} embedded showAiAcceptance={false} />);
     const help = screen.getByRole('button', { name: 'Ayuda: Traspasar al proyecto' });
     fireEvent.focus(help);
     expect(screen.getByRole('tooltip')).toHaveTextContent(
