@@ -1,5 +1,10 @@
 import * as XLSX from 'xlsx';
 import type { quotationExportModel } from './quotation-export';
+import {
+  KORA_EDT_METADATA_NAMES, quotationExcelHeaders, quotationExcelIdentity,
+  quotationExcelRoleColumn, quotationExcelRoleSlots,
+  type QuotationExcelIdentity,
+} from './quotation-excel-roundtrip-layout';
 
 type Model = ReturnType<typeof quotationExportModel>;
 type CellValue = string | number | null | undefined;
@@ -206,7 +211,7 @@ function patchSummary(xml: string, model: Model): string {
   set(22, 0, 'Reserva técnica: ' + reserve + ' HH registradas por separado. No duplicar esfuerzo comercial.');
   return serial(doc);
 }
-function workbookNames(cfb: TemplateArchive, keep: Set<string>): void {
+function workbookNames(cfb: TemplateArchive, keep: Set<string>, identity: QuotationExcelIdentity): void {
   const work = readXml(cfb, 'xl/workbook.xml');
   const rels = readXml(cfb, 'xl/_rels/workbook.xml.rels');
   const list = work.getElementsByTagNameNS(NS, 'sheets')[0];
@@ -231,6 +236,26 @@ function workbookNames(cfb: TemplateArchive, keep: Set<string>): void {
   if (summary) list.insertBefore(summary, list.firstChild);
   const defined = work.getElementsByTagNameNS(NS,'definedNames')[0];
   defined?.remove(); // zonas impresas antiguas de Zurich
+  // Identidad de exportación en nombres definidos ocultos. Excel conserva
+  // estos datos al editar celdas; no agrega hojas ni cambia estilos/layout.
+  const metadata = el(work, 'definedNames');
+  const values: Record<keyof typeof KORA_EDT_METADATA_NAMES, string> = {
+    schema: identity.schema,
+    versionId: identity.versionId,
+    revision: String(identity.revision),
+    sheets: identity.sheets.join('|'),
+    fingerprint: identity.fingerprint,
+    rowCount: String(identity.rowCount),
+  };
+  for (const key of Object.keys(KORA_EDT_METADATA_NAMES) as
+      Array<keyof typeof KORA_EDT_METADATA_NAMES>) {
+    const field = el(work, 'definedName');
+    field.setAttribute('name', KORA_EDT_METADATA_NAMES[key]);
+    field.setAttribute('hidden', '1');
+    field.textContent = '"' + values[key].replace(/"/g, '""') + '"';
+    metadata.appendChild(field);
+  }
+  list.parentNode?.insertBefore(metadata, list.nextSibling);
   const calc = work.getElementsByTagNameNS(NS,'calcPr')[0];
   if (calc) calc.setAttribute('fullCalcOnLoad','1');
   writeXml(cfb,'xl/workbook.xml',work);
@@ -247,12 +272,8 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
   const out = new Map<string,SheetSpec>();
   const base = model.projectName + ' | ';
   const roles = [...new Set(details.map((row)=>row.role))];
-  const roleSlots = roles.length > 5
-    ? [...roles.slice(0,4),'Otros perfiles'] : roles;
-  const roleColumn = (role: string) => {
-    const index = roleSlots.indexOf(role);
-    return index >= 0 ? index : 4;
-  };
+  const roleSlots = quotationExcelRoleSlots(roles);
+  const roleColumn = (role: string) => quotationExcelRoleColumn(role, roleSlots) - 9;
   const modules = grouped(details.map((row) => [row.module,row.hours]));
   const actualTotal = round(details.reduce((sum,row)=>sum+row.hours,0));
   if (details.length && Math.abs(actualTotal-version.totalHours)>0.011) {
@@ -270,8 +291,7 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
     });
     out.set('EDT_Detalle',{
       title:base+'EDT de actividades',subtitle:'Actividades WBS × perfil; HH de la cotización vigente, sin duplicar esfuerzo.',
-      headers:['WBS','Tramo','Fase','Módulo','Submódulo','Actividad / entregable','Fuente',
-        'Perfil','Equipo Kora',...Array.from({length:5},(_,i)=>roleSlots[i]??'—'),'HH base','Descripción específica'],
+      headers: quotationExcelHeaders(details),
       data:list,
     });
     out.set('Resumen_Modulos',{
@@ -415,7 +435,7 @@ export function patchFormattedQuotationTemplate(
       writeXml(cfb,path,doc);
     }
   }
-  workbookNames(cfb,keep);
+  workbookNames(cfb, keep, quotationExcelIdentity(model.version, model.details, keep));
   // Todas las celdas exportadas son inlineStr o numéricas; el diccionario
   // histórico ya no debe contener documentos ni personas de Zurich.
   const shared=findFile(cfb,'xl/sharedStrings.xml');
