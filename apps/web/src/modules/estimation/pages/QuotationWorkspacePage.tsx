@@ -40,6 +40,8 @@ import { suggestedKoraTeamForRole } from '../components/quotation-role-team-sugg
 import { QuotationCommercialSections } from '../components/QuotationCommercialSections';
 import { QuotationDraftSaveBar } from '../components/QuotationDraftSaveBar';
 import { QuotationHourlyRateInput } from '../components/QuotationHourlyRateInput';
+import { restoreQuotationTeamFromHistory } from '../lib/quotation-edit-history';
+import { useQuotationEditHistory } from '../lib/useQuotationEditHistory';
 import { QuotationAiReviewBanner } from '../components/QuotationAiReviewBanner';
 import { NewProjectQuotationModal } from '../components/NewProjectQuotationModal';
 import styles from './QuotationWorkspacePage.module.css';
@@ -72,12 +74,14 @@ export function QuotationWorkspacePage() {
   const lifecycle = useQuotationLifecycle(projectId ?? '');
   const teamQuery = useTeamsList({ page: 1, pageSize: 200, isActive: true, sortField: 'name' }, { enabled: Boolean(projectId) });
 
-  const [form, setForm] = useState<Form | null>(null);
+  const history = useQuotationEditHistory<Form>();
+  const form = history.state.current;
+  const dirty = history.state.dirty;
+  const typingGroup = useRef<string | null>(null);
   const [newQuotationOpen, setNewQuotationOpen] = useState(false);
   const [exporting, setExporting] = useState<'pptx' | 'xlsx' | null>(null);
   const [roleMappingOpen, setRoleMappingOpen] = useState(false);
   const [teamView, setTeamView] = useState<'team' | 'phases'>('phases');
-  const [dirty, setDirty] = useState(false);
   const [hourPreview, setHourPreview] = useState<QuotationRedistributionPreview | null>(null);
   // Modo de revisión IA estrictamente por versión, sin modificar el artefacto
   // generado hasta que el usuario edite y guarde.
@@ -114,8 +118,8 @@ export function QuotationWorkspacePage() {
   }, [selected?.id]);
 
   useEffect(() => {
-    setForm(selected ? fromVersion(selected) : null);
-    setDirty(false);
+    history.reset(selected ? fromVersion(selected) : null);
+    typingGroup.current = null;
     setHourPreview(null);
 
     setTeamView(selected?.draft.aiPoc?.edt || selected?.draft.mode === 'phases'
@@ -170,19 +174,29 @@ export function QuotationWorkspacePage() {
     }
     try {
       const mapped = projectPocRolesToQuotationDraft(selected.draft, mapping);
-      setForm((current) => current ? { ...current, draft: mapped } : current);
-      setDirty(true);
+      history.apply((current) => ({ ...current, draft: mapped }),
+        'Asociar automáticamente perfiles con equipos');
       inform('Se reconocieron los equipos reales para esta EDT existente. Guarda el borrador para conservar la distribución, sin regenerar Gemini.');
     } catch {
       // Si no concilia el artefacto histórico, preservar sus HH para revisión.
     }
   }, [editable, dirty, selected?.id, selected?.revision, activeTeams, adjustingAiVersionId]);
 
-  const change = (update: (current: Form) => Form) => {
-    setForm((current) => current ? update(current) : null);
-    setDirty(true);
-
-
+  // Capturar TODO el formulario una vez por acción. En campos textuales,
+  // las pulsaciones consecutivas usan un solo snapshot hasta perder el foco.
+  const change = (update: (current: Form) => Form, label = 'Editar cotización') =>
+    history.apply(update, label, typingGroup.current ?? undefined);
+  const undoChange = () => {
+    if (!editable || saveDraft.isPending || !history.state.past.length) return;
+    dismissedAutomaticMapping.current = selected?.id + ':' + selected?.revision;
+    setHourPreview(null);
+    history.undo();
+  };
+  const redoChange = () => {
+    if (!editable || saveDraft.isPending || !history.state.future.length) return;
+    dismissedAutomaticMapping.current = selected?.id + ':' + selected?.revision;
+    setHourPreview(null);
+    history.redo();
   };
   const updateDraft = (patch: Partial<QuotationDraftData>) =>
     change((current) => ({
@@ -209,8 +223,7 @@ export function QuotationWorkspacePage() {
     try {
       const created = await createVersion.mutateAsync(sourceVersionId ? { sourceVersionId } : {});
       setParams({ version: created.id });
-      setForm(fromVersion(created));
-      setDirty(false);
+      history.reset(fromVersion(created));
       inform('Borrador ' + created.name + ' creado.');
     } catch (err) {
       reportError(err instanceof Error ? err.message : 'No se pudo crear la versión.');
@@ -219,8 +232,7 @@ export function QuotationWorkspacePage() {
   const discardChanges = () => {
     if (!editable || !selected || saveDraft.isPending) return;
     dismissedAutomaticMapping.current = selected.id + ':' + selected.revision;
-    setForm(fromVersion(selected));
-    setDirty(false);
+    history.reset(fromVersion(selected));
     setTeamView(selected.draft.aiPoc?.edt || selected.draft.mode === 'phases'
       ? 'phases' : 'team');
     setAdjustingAiVersionId(null);
@@ -240,8 +252,7 @@ export function QuotationWorkspacePage() {
         input: { revision: selected.revision, name: form.name, hourlyRate: form.hourlyRate,
           currency: form.currency, tax: form.tax, draft },
       });
-      setForm(fromVersion(saved));
-      setDirty(false);
+      history.reset(fromVersion(saved));
       setAdjustingAiVersionId(null);
       toast.success('Cambios guardados en la versión. Revisión ' + saved.revision + '.');
     } catch (err) {
@@ -301,8 +312,7 @@ export function QuotationWorkspacePage() {
         simulation: { analysis: sampleAnalysis, roleTeamIds: sampleTeamMap },
       });
       setParams({ version: created.id });
-      setForm(fromVersion(created));
-      setDirty(false);
+      history.reset(fromVersion(created));
       toast.success('Versión de demostración creada con trazabilidad y HH verificadas.');
       inform('Versión de IA simulada: pendiente de revisión.');
     } catch (err) {
