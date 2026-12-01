@@ -13,6 +13,7 @@ import {
 import { quotationTeamColor } from './quotation-team-colors';
 import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
 import { QuotationCapacityInput } from './QuotationCapacityInput';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import styles from './QuotationTeamsWorkspace.module.css';
 
 type Team = QuotationDraftData['teams'][number];
@@ -93,7 +94,7 @@ export function QuotationTeamsWorkspace({
   return (
     <div className={styles.workspace}>
       <div className={styles.header}>
-        <h2>Equipos</h2>
+        <h2><QuotationHelpLabel topic="teams">Equipos</QuotationHelpLabel></h2>
         <SegmentedControl aria-label="Vista de equipos"
           options={[
             { value: 'team', label: 'Por equipo' },
@@ -114,18 +115,15 @@ export function QuotationTeamsWorkspace({
       </p>
       <div className={styles.tableScroll}>
         <div className={styles.columns + ' ' + columns}>
-          <span>Equipo</span>
-          <span>Nº colab.</span>
+          <QuotationHelpLabel topic="teams">Equipo</QuotationHelpLabel>
+          <QuotationHelpLabel topic="collaborators">Nº colab.</QuotationHelpLabel>
           {view === 'team' && <>
-            <span>Unidad</span><span>Duración</span>
-            <span title={hasEdt
-              ? 'Esfuerzo de la EDT dividido por cantidad de colaboradores y semanas del equipo; media por persona, no disponibilidad máxima.'
-              : 'Horas semanales por colaborador'}>{hasEdt ? 'HH/sem reales' : 'hh/sem'}</span>
-            <span title={hasEdt
-              ? 'Carga promedio por persona sobre 40 HH semanales de referencia; no es la disponibilidad configurada.'
-              : '40 HH por semana equivale a 100%'}>{hasEdt ? 'Dedicación real %' : 'Dedicación %'}</span>
+            <QuotationHelpLabel topic="unit">Unidad</QuotationHelpLabel>
+            <QuotationHelpLabel topic="duration">Duración</QuotationHelpLabel>
+            <QuotationHelpLabel topic="weeklyHours">{hasEdt ? 'HH/sem reales' : 'hh/sem'}</QuotationHelpLabel>
+            <QuotationHelpLabel topic="dedication">{hasEdt ? 'Dedicación real %' : 'Dedicación %'}</QuotationHelpLabel>
           </>}
-          <span>Horas</span>
+          <QuotationHelpLabel topic="teamHours">Horas</QuotationHelpLabel>
         </div>
         {visibleTeams.map(({ teamId }) => {
           const team = draft.teams.find((t) => t.teamId === teamId);
@@ -246,6 +244,7 @@ export function QuotationTeamsWorkspace({
               {warningParts.length > 0 && <div className={styles.capacityWarning}
                 role="status" aria-label={'Alerta de capacidad de ' + label}>
                 <Badge tone="warning">Revisar capacidad</Badge>
+                <QuotationHelpLabel topic="capacity">Carga por semana</QuotationHelpLabel>
                 <span>{warningParts.join(' ')}</span>
               </div>}
             </div>
@@ -260,7 +259,7 @@ export function QuotationTeamsWorkspace({
       {pendingProfiles.length > 0 && (
         <section className={styles.pendingProfiles} aria-label="Perfiles IA pendientes de asignación">
           <div>
-            <h3>Perfiles IA sin equipo Kora</h3>
+            <h3><QuotationHelpLabel topic="roleMapping">Perfiles IA sin equipo Kora</QuotationHelpLabel></h3>
             <p>Estos perfiles no son equipos. Sus HH siguen en la EDT y no se
               distribuirán comercialmente hasta asociarlos a equipos existentes.</p>
           </div>
