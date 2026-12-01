@@ -36,6 +36,7 @@ export function quotationEdtAssignments(draft: Draft): QuotationEdtAssignment[] 
         (draft.edtCommercialStages?.length ?? 0) > 0 ||
         (draft.edtCommercialTasks?.length ?? 0) > 0 ||
         (draft.edtTaskNames?.length ?? 0) > 0 ||
+        (draft.edtTaskDescriptions?.length ?? 0) > 0 ||
         (draft.edtExcludedWbs?.length ?? 0) > 0) {
       throw new Error('No puedes configurar tareas o perfiles sin una EDT de origen.');
     }
@@ -77,6 +78,17 @@ export function quotationEdtAssignments(draft: Draft): QuotationEdtAssignment[] 
       throw new Error('La tarea añadida tiene WBS, fase, equipo o HH inválidos.');
     }
     commercialWbs.add(item.wbs);
+  }
+  // Validar contra WBS × perfil reales; no permitir descripciones huérfanas,
+  // repetidas ni vinculadas a tareas excluidas del presupuesto.
+  const descriptions = new Map<string, string>();
+  for (const edit of draft.edtTaskDescriptions ?? []) {
+    const id = key(edit.wbs, edit.role);
+    if (descriptions.has(id) || !sourceEffort.has(id)) {
+      throw new Error('Descripción comercial con WBS/perfil inexistente o duplicado: ' +
+        edit.wbs + ' / ' + edit.role);
+    }
+    descriptions.set(id, edit.description);
   }
   const renamed = new Set<string>();
   for (const edit of draft.edtTaskNames ?? []) {
@@ -128,7 +140,7 @@ export function quotationEdtAssignments(draft: Draft): QuotationEdtAssignment[] 
           edit.role === effort.role)?.name ??
           draft.edtTaskNames?.find((edit) => edit.wbs === task.wbs && !edit.role)?.name ??
           effort.taskName ?? task.name,
-        description: effort.taskDescription ?? task.description,
+        description: descriptions.get(id) ?? effort.taskDescription ?? task.description,
         references: task.referenceIds ?? [],
         hours: effort.hours, originalHours: sourceEffort.get(id) ?? effort.hours,
         fixed: item?.fixed ?? false,
@@ -142,7 +154,7 @@ export function quotationEdtAssignments(draft: Draft): QuotationEdtAssignment[] 
   for (const task of commercialTasks) {
     rows.push({
       wbs: task.wbs, role: 'Tarea comercial', module: task.stageCode,
-      stageCode: task.stageCode, name: task.name, description: '',
+      stageCode: task.stageCode, name: task.name, description: task.description ?? '',
       references: [], hours: task.hours, originalHours: task.hours,
       fixed: task.fixed,
       teamId: task.teamId, teamKey: task.teamId,
@@ -387,7 +399,7 @@ export function withQuotationCommercialTask(
 export function patchQuotationCommercialTask(
   draft: Draft, wbs: string,
   patch: Partial<Pick<NonNullable<Draft['edtCommercialTasks']>[number],
-    'name' | 'teamId' | 'hours' | 'fixed'>>,
+    'name' | 'description' | 'teamId' | 'hours' | 'fixed'>>,
 ): Draft {
   if (!draft.edtCommercialTasks?.some((task) => task.wbs === wbs)) {
     throw new Error('La tarea comercial no existe.');
@@ -458,6 +470,8 @@ function excludeOriginalTasks(draft: Draft, wbsList: readonly string[]): Draft {
       !exclude.has(item.wbs)),
     edtTaskNames: (draft.edtTaskNames ?? []).filter((item) =>
       !exclude.has(item.wbs)),
+    edtTaskDescriptions: (draft.edtTaskDescriptions ?? []).filter((item) =>
+      !exclude.has(item.wbs)),
   };
   quotationEdtAssignments(next);
   return next;
@@ -474,6 +488,43 @@ export function withQuotationTaskDisplayName(
   const next = {
     ...draft,
     edtTaskNames: [...edits, { wbs, ...(role ? { role } : {}), name: name.trim() }],
+  };
+  quotationEdtAssignments(next);
+  return next;
+}
+
+
+/** Actualiza únicamente el texto comercial de una asignación WBS × perfil.
+ * No muta aiPoc.edt, y al volver al texto original retira el override.
+ * Los textos vacíos se conservan como una decisión comercial explícita.
+ */
+export function withQuotationTaskDescription(
+  draft: Draft, wbs: string, role: string, description: string,
+): Draft {
+  const trimmed = description.trim();
+  if (trimmed.length > 4000) {
+    throw new Error('La descripción de la tarea no puede superar 4000 caracteres.');
+  }
+  if (draft.edtCommercialTasks?.some((task) => task.wbs === wbs)) {
+    if (role !== 'Tarea comercial') {
+      throw new Error('La tarea comercial no tiene ese perfil.');
+    }
+    return patchQuotationCommercialTask(draft, wbs, { description: trimmed });
+  }
+  const source = draft.aiPoc?.edt?.modules.flatMap((module) => module.tasks)
+    .find((task) => task.wbs === wbs);
+  const effort = source?.roleEffort?.find((item) => item.role === role);
+  if (!source || (source.roleEffort?.length
+    ? !effort : source.role !== role)) {
+    throw new Error('La descripción corresponde a un WBS/perfil inexistente.');
+  }
+  const sourceDescription = effort?.taskDescription ?? source.description;
+  const previous = (draft.edtTaskDescriptions ?? []).filter((entry) =>
+    entry.wbs !== wbs || entry.role !== role);
+  const next: Draft = {
+    ...draft,
+    edtTaskDescriptions: trimmed === sourceDescription
+      ? previous : [...previous, { wbs, role, description: trimmed }],
   };
   quotationEdtAssignments(next);
   return next;
