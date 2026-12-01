@@ -845,6 +845,7 @@ export function QuotationWorkspacePage() {
                       resumen. La fuente es la EDT o las fases de la cotización,
                       no la opción de presentación «Por equipo». */}
                   <QuotationPhaseWorkspace
+                      key={selected.id}
                       commercialMode={form.draft.mode}
                       historicalHours={visiblePhaseZeroHours}
                       draft={form.draft}
