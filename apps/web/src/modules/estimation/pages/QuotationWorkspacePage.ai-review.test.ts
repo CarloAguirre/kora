@@ -32,6 +32,8 @@ describe('Revisión de la propuesta Gemini · flujo UI + persistencia', () => {
     expect(page).toContain("selected.aiReviewStatus === 'pending'");
     expect(page).toContain("selected.revision > 1");
     expect(page).toContain("className={styles.aiAcceptanceAction}");
+    expect(page).toContain("className={styles.aiAcceptanceControls}");
+    expect(page).toContain('<QuotationHelpTooltip topic="aiAcceptance"/>');
     expect(page).toContain("disabled={!editable || dirty}");
     expect(page).toContain("Guarda o descarta los cambios antes de aceptar");
     expect(page).toContain("onClick={() => void acceptAiProposal()}");
