@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { QuotationVersion } from '@kora/contracts';
 import { buildQuotationWorkbook, patchQuotationSlideXml, quotationClientBrief, quotationClientExclusions, quotationRepresentativeTeamActivities, quotationExportModel } from './quotation-export';
-import { patchStyledTableSheet, quotationCostRecurrenceLabel, quotationPaymentTriggerLabel } from './quotation-export-template';
+import { addQuotationExcelIdentityNames, patchStyledTableSheet, quotationCostRecurrenceLabel, quotationPaymentTriggerLabel } from './quotation-export-template';
+import { KORA_EDT_METADATA_NAMES, quotationExcelIdentity } from './quotation-excel-roundtrip-layout';
 
 const version = (patch: Record<string, unknown> = {}): QuotationVersion => ({
   id: 'v-a', quotationId: 'q-a', versionNumber: 1, name: 'Versión 1',
@@ -708,6 +709,31 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(paragraphs[7]?.textContent).toBe('1.592 H/H');
     expect(paragraphs[12]?.textContent).toBe('—');
     expect(paragraphs[13]?.textContent).toBe('—');
+  });
+
+  it('embedda metadatos de revisión en nombres definidos ocultos sin cambiar hojas o estilos', () => {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const xml = '<x:workbook xmlns:x="' + ns + '"><x:sheets>' +
+      '<x:sheet name="Resumen" sheetId="13"/>' +
+      '<x:sheet name="EDT_Detalle" sheetId="3"/>' +
+      '</x:sheets><x:definedNames><x:definedName name="OLD_PRINT">' +
+      'Resumen!$A$1</x:definedName></x:definedNames><x:calcPr/></x:workbook>';
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const identity = quotationExcelIdentity({ id: 'v-1', revision: 3 },
+      [{ wbs: 'T01.01', role: 'QA', stageCode: 'T01', module: 'Portal' }],
+      ['Resumen', 'EDT_Detalle']);
+    addQuotationExcelIdentityNames(doc, identity);
+    const names = Array.from(doc.getElementsByTagNameNS(ns, 'definedName'));
+    expect(names).toHaveLength(6);
+    expect(names.every((name) => name.getAttribute('hidden') === '1')).toBe(true);
+    expect(names.some((name) => name.getAttribute('name') === 'OLD_PRINT')).toBe(false);
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.versionId)?.textContent).toBe('"v-1"');
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.revision)?.textContent).toBe('"3"');
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.sheets)?.textContent).toBe('"EDT_Detalle|Resumen"');
+    expect(doc.getElementsByTagNameNS(ns, 'sheet')).toHaveLength(2);
   });
 
   it('mantiene estilos originales de encabezados y elimina datos Zurich en las hojas de EDT', () => {
