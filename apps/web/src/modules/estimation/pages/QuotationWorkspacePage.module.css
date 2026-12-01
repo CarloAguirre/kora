@@ -28,11 +28,6 @@
 .versions .version{min-width:46px}
 .historyActions{display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;padding:0 0 11px;margin:0 0 4px;
   border-bottom:1px solid var(--kora-border-subtle)}
-.historyActions span{font-size:11px;color:var(--kora-text-muted);line-height:1.5}
-.historyRestored{margin:0 0 8px;padding:10px 12px;border:1px solid var(--kora-border-soft);
-  background:var(--kora-surface-alt);border-radius:8px;color:var(--kora-text-muted);
-  font-size:12px;line-height:1.5}
-.historyIssue{display:block;margin-top:7px;color:var(--kora-warning-text);font-weight:700}
 
 .identityFields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(105px,.65fr);align-items:end;gap:10px;padding:8px 0 0;border-top:1px solid var(--kora-border-subtle)}
 .readonlyField,.statusField{min-height:58px;display:grid;align-content:start;gap:7px;min-width:0}
