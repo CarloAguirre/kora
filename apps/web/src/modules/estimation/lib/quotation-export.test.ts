@@ -24,6 +24,24 @@ const context = (v = version()) => ({
 });
 
 describe('Exportación de cotizaciones · versión guardada', () => {
+  it('exporta HH manuales usando la jornada efectiva sin aplicar la dedicación dos veces', () => {
+    const quote = version({
+      totalHours: 20,
+      draft: {
+        ...version().draft,
+        mode: 'team',
+        teams: [{ teamId: 'dev', collaborators: 1,
+          unit: 'week', duration: 1, hoursPerWeek: 20, dedicationPercent: 50 }],
+      },
+    });
+    const book = buildQuotationWorkbook(context(quote));
+    expect(book.Sheets.Carga_Equipo?.G3?.v).toBe(20);
+    expect(book.Sheets.Carga_Equipo?.H3?.v).toBe(20);
+    expect(quotationExportModel(context(quote)).draft.teams[0]?.dedicationPercent)
+      .toBe(50);
+  });
+
+
   it('manual vacía exporta solamente hojas con datos reales, nunca plantillas Zurich', () => {
     const workbook = buildQuotationWorkbook(context());
     expect(workbook.SheetNames).toEqual(['Resumen', 'Carga_Equipo', 'Comercial']);
