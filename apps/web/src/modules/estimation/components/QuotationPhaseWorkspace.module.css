@@ -14,6 +14,8 @@
 .phaseFields input,.phaseTeams input{font:inherit;min-width:0;width:100%;height:38px;border:1px solid var(--kora-border-soft);border-radius:8px;background:white;color:var(--kora-text);padding:8px 10px;font-size:12.5px}
 .phaseFields input:focus-visible,.phaseTeams input:focus-visible{border-color:var(--kora-blue-link);outline:2px solid var(--kora-blue-surface)}
 .phaseFields input:disabled,.phaseTeams input:disabled{background:var(--kora-surface-muted);color:var(--kora-text-muted)}
+.phaseFields input[aria-invalid="true"]{border-color:var(--kora-danger)}
+.phaseNameError{color:var(--kora-danger);font-size:11px;line-height:1.4}
 .phaseTeams{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
 .phaseTeams label>span{display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
 .phaseTeams i{height:9px;width:9px;display:inline-block;flex:none;border-radius:3px}
