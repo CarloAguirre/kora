@@ -1,6 +1,7 @@
 import type { QuotationVersion } from '@kora/contracts';
 import { Button } from '@/shared/components/ui/Button';
 import { Badge } from '@/shared/components/ui/Badge';
+import { QuotationHelpTooltip } from './QuotationHelpTooltip';
 import styles from './QuotationAiReviewBanner.module.css';
 
 /**
@@ -69,6 +70,7 @@ export function QuotationAiReviewBanner({
               onClick={onAdjust}>Ajustar antes de aceptar</Button>
             <Button variant="secondary" size="sm" disabled={!editable}
               loading={accepting} onClick={onAccept}>Usar tal cual</Button>
+            <QuotationHelpTooltip topic="aiAcceptance"/>
           </div>
         </>
       )}
