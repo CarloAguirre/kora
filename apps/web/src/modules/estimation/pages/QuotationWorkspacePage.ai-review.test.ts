@@ -37,8 +37,8 @@ describe('Revisión de la propuesta Gemini · flujo UI + persistencia', () => {
     expect(page).toContain("onClick={() => void acceptAiProposal()}");
     expect(page).toContain("Usar tal cual");
     expect(page).toContain("embedded showAiAcceptance={false}");
-    expect(page).toContain("setDirty(true)");
-    expect(page).toContain("setDirty(false)");
+    expect(page).toContain("history.apply(");
+    expect(page).toContain("history.reset(");
     expect(page).toContain("toast.success('Cambios guardados en la versión.");
   });
   it('el aviso de aceptación queda vinculado a la versión correcta', () => {
