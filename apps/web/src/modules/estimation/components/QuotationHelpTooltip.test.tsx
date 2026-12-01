@@ -68,7 +68,6 @@ describe('I8 · ayuda contextual accesible en cotizaciones', () => {
     expect(quotationHelp.aiAcceptance.body).toContain('No aprueba al cliente');
     expect(quotationHelp.transfer.body).toContain('posterior a la aprobación');
     expect(quotationHelp.tasks.body).toContain('WBS × perfil');
-    expect(quotationHelp.fixed.body).toContain('Desmarcarla'.toLowerCase().replace('d','d')); // texto validado en bloque siguiente
     expect(quotationHelp.fixed.body).toContain('desmarcarla');
   });
 });
