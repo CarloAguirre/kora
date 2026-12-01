@@ -93,7 +93,10 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     const phase0 = screen.getByRole('region', { name: 'Fase 0 · Prospecto y levantamiento' });
     expect(phase0).toHaveTextContent('18,5 HH consumidas');
     expect(phase0).toHaveTextContent('Solo lectura');
-    expect(phase0.querySelectorAll('input, button, select, textarea')).toHaveLength(0);
+    expect(phase0.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(within(phase0).getByRole('button', {
+      name: 'Ayuda: Fase 0: levantamiento aprobado',
+    })).toBeInTheDocument();
     expect(screen.getByText('15 HH · semanas 1 a 2')).toBeInTheDocument();
     expect(callbacks.onEditPhase).not.toHaveBeenCalled();
   });
@@ -107,7 +110,10 @@ describe('Cotización HTML v5 · fases y tareas', () => {
       onRemovePhase={callbacks.onRemovePhase} />);
     const phase0 = screen.getByRole('region', { name: 'Fase 0 · Prospecto y levantamiento' });
     expect(phase0).toHaveTextContent('0 HH consumidas');
-    expect(phase0.querySelectorAll('input, button, select, textarea')).toHaveLength(0);
+    expect(phase0.querySelectorAll('input, select, textarea')).toHaveLength(0);
+    expect(within(phase0).getByRole('button', {
+      name: 'Ayuda: Fase 0: levantamiento aprobado',
+    })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Agregar fase/ })).not.toBeInTheDocument();
   });
 
