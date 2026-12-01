@@ -75,7 +75,10 @@ export function QuotationNumericInput({
       setInvalid(true);
       return;
     }
-    setRaw(format(next));
+    // La fuente de verdad es el padre. Si el cambio abre una confirmación
+    // WBS, cancelar debe seguir mostrando las HH vigentes, no las propuestas.
+    // Cuando el padre acepte el cambio, useEffect recibirá el nuevo value.
+    setRaw(format(value));
     setInvalid(false);
   };
 
