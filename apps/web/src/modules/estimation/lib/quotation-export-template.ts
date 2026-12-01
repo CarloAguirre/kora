@@ -408,6 +408,10 @@ function buildSpecs(model: Model): Map<string, SheetSpec> {
   });
   return out;
 }
+/** Hojas que esta versión debe conservar tras exportar la plantilla corporativa. */
+export function quotationCorporateSheetNames(model: Model): string[] {
+  return ['Resumen', ...buildSpecs(model).keys()].sort();
+}
 export function patchFormattedQuotationTemplate(
   bytes: Uint8Array, model: Model,
 ): Uint8Array {
