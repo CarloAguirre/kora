@@ -40,6 +40,20 @@ const version = quotationVersionSchema.parse({
   updatedAt: '2026-11-02T10:00:00.000Z',
 });
 describe('Cotización v5 · costos, pagos y supuestos', () => {
+  it('distingue costos únicos de recurrentes y explica el pago porcentual', () => {
+    render(<QuotationCommercialSections version={version} draft={draft}
+      rate={0.62} currency="UF" editable onDraftChange={vi.fn()} />);
+    const cost = screen.getByRole('button', { name: 'Ayuda: Licencias y costos externos' });
+    fireEvent.focus(cost);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('mensuales y anuales');
+    fireEvent.blur(cost);
+    const payments = screen.getByRole('button', { name: 'Ayuda: Plan de pago' });
+    fireEvent.focus(payments);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('deben sumar 100 %');
+    expect(screen.getByRole('spinbutton', { name: 'Porcentaje de pago 1' })).toHaveValue(40);
+  });
+
+
   it('muestra importes comerciales reales, sin agregar recurrentes al neto', () => {
     render(<QuotationCommercialSections version={version} draft={draft}
       rate={0.62} currency="UF" editable onDraftChange={vi.fn()} />);
