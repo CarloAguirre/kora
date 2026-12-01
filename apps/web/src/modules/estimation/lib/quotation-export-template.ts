@@ -138,6 +138,13 @@ export function patchStyledTableSheet(xml: string, spec: SheetSpec): string {
     rows.push(row);
   }
   data.replaceChildren(...rows);
+  // La plantilla original trae un <dimension> fijo (Zurich). Si la EDT
+  // exportada tiene más filas, Excel/SheetJS deben poder leerlas todas.
+  const dimension = doc.getElementsByTagNameNS(NS, 'dimension')[0];
+  if (dimension) {
+    const lastColumn = col(Math.max(0, spec.headers.length - 1));
+    dimension.setAttribute('ref', 'A1:' + lastColumn + (4 + spec.data.length));
+  }
   // Antiguas fórmulas de Zurich, rangos fijos y reglas condicionales se
   // eliminan al reemplazar las filas. Evitar rangos obsoletos.
   for (const section of Array.from(doc.documentElement.children)) {
