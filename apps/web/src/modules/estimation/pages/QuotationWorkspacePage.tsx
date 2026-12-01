@@ -1003,6 +1003,7 @@ export function QuotationWorkspacePage() {
           dirty={commercialDirty}
           saving={saveDraft.isPending}
           fromAi={Boolean(selected?.draft.aiPoc)}
+          discardable={dirty}
           onDiscard={discardChanges}
           onSave={() => void save()}
         />
