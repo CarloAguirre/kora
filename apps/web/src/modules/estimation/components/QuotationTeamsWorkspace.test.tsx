@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { quotationDraftDataSchema } from '@kora/contracts';
 import { QuotationTeamsWorkspace } from './QuotationTeamsWorkspace';
@@ -16,6 +16,9 @@ const handlers = {
   onEditMappedCollaborators: vi.fn(), onEditMappedDuration: vi.fn(),
   onEditTeamCapacity: vi.fn(),
 };
+// Cada test debe verificar únicamente sus propias mutaciones.
+beforeEach(() => vi.clearAllMocks());
+
 const team = (id: string) => ({
   teamId: id, collaborators: 2, unit: 'week' as const,
   duration: 2, hoursPerWeek: 40, dedicationPercent: 100,
