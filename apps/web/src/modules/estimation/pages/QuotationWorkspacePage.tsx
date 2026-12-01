@@ -112,6 +112,22 @@ export function QuotationWorkspacePage() {
   );
   const teamById = useMemo(() => new Map(activeTeams.map((team) => [team.id, team.name])), [activeTeams]);
 
+  // Un snapshot se restaura SIN recalcular ni pasar políticas. Se comprueban
+  // aparte para advertir antes de guardar, nunca para impedir Deshacer.
+  const restoredPolicyIssue = useMemo(() => {
+    if (!history.state.restored || !form) return null;
+    try {
+      const parsed = quotationDraftDataSchema.parse(form.draft);
+      if (parsed.aiPoc?.edt) quotationEdtAssignments(parsed);
+      if (parsed.mode === 'phases' && parsed.phases.length) {
+        assertQuotationPhaseCapacity(parsed, (id) => teamById.get(id) ?? id);
+      }
+      return null;
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : 'La distribución recuperada no cumple las reglas actuales.';
+    }
+  }, [history.state.restored, form, teamById]);
+
   // La edición local no se sobreescribe en cada refetch, solo al cambiar de versión/revisión.
   useEffect(() => {
     setAdjustingAiVersionId(null);
@@ -820,6 +836,10 @@ export function QuotationWorkspacePage() {
                     incluyendo colaboradores, tareas, HH y semanas.
                     Es un estado local: al guardar o traspasar se aplicarán las
                     validaciones comerciales vigentes.
+                    {restoredPolicyIssue && <strong className={styles.historyIssue}>
+                      {' '}Hay restricciones pendientes: {restoredPolicyIssue}.
+                      Corrige estos campos antes de guardar o traspasar.
+                    </strong>}
                   </p>
                 )}
                 {selected && form && <>
