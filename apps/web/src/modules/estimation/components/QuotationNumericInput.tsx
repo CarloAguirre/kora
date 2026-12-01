@@ -64,6 +64,13 @@ export function QuotationNumericInput({
       setInvalid(false);
       return;
     }
+    // Una cifra legacy sin redondeo comercial no debe invalidarse por abrir
+    // y cerrar el campo sin modificarla.
+    if (raw.trim() === format(value)) {
+      setRaw(format(value));
+      setInvalid(false);
+      return;
+    }
     const next = parseQuotationNumeric(raw, min, max, integer, decimals);
     if (next === null) {
       setRaw(format(value));
