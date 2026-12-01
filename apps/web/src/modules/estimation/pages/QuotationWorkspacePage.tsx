@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
+import { assertQuotationPhaseCapacity, estimationAnalysisArtifactSchema, isQuotationDraftEligibleProject, quotationDraftDataSchema, effectiveQuotationEdt, reconcilePocCommercialDraft, synchronizeQuotationEdtTeamLoad, projectPocRolesToQuotationDraft, withQuotationTaskSetting, withQuotationEdtStageSetting, quotationEdtAssignments, withQuotationCommercialStage, withoutQuotationEdtStage, withQuotationCommercialTask, withoutQuotationEdtTask, patchQuotationCommercialTask, withQuotationTaskDisplayName, quotationPhaseZeroHasChanged, quotationPhaseZeroForDisplay, type EstimationAnalysisArtifact, type QuotationDraftData, type QuotationVersion, type UpdateQuotationDraftInput } from '@kora/contracts';
 import { useAuth } from '@/modules/auth/hooks/useAuth';
 import { usePermissions } from '@/modules/auth/hooks/usePermissions';
 import { useProjectDetail } from '@/modules/projects/api/projects.queries';
@@ -127,19 +127,26 @@ export function QuotationWorkspacePage() {
   const editable = Boolean(mayWrite && selected?.status === 'draft' && form &&
     appliedPlan.data?.versionId !== selected?.id && !appliedPlan.isLoading);
 
-  // Versiones existentes previas a la valorización de Fase 0: preparar un
-  // guardado explícito para fijar el monto histórico sin tocar Gemini ni EDT.
-  useEffect(() => {
-    if (!editable || !project || !selected ||
-        selected.draft.phaseZeroBillableHours !== undefined ||
-        (project.phaseZeroHours ?? 0) <= 0) return;
-    setForm((current) => {
-      if (!current || current.draft.phaseZeroBillableHours !== undefined) return current;
-      return { ...current, draft: { ...current.draft,
-        phaseZeroBillableHours: project.phaseZeroHours } };
-    });
-    setDirty(true);
-  }, [editable, project?.phaseZeroHours, selected?.id, selected?.revision]);
+  // Las HH nuevas no reescriben el formulario a cada refetch.
+  // El borrador las PREVISUALIZA inmediatamente, pero debe guardarse para
+  // registrar una nueva revisión y recalcular el precio de forma autorizada.
+  const currentPhaseZeroHours = quotation?.currentPhaseZeroHours ?? project?.phaseZeroHours;
+  const phaseZeroChanged = Boolean(selected && !quotationClosed &&
+    currentPhaseZeroHours !== undefined &&
+    quotationPhaseZeroHasChanged(selected.draft.phaseZeroBillableHours, currentPhaseZeroHours));
+  const phaseZeroNeedsSave = Boolean(editable && phaseZeroChanged);
+  const phaseZeroLockedMismatch = Boolean(phaseZeroChanged && selected &&
+    (selected.status === 'sent' || selected.status === 'approved'));
+  const visiblePhaseZeroHours = selected ? quotationPhaseZeroForDisplay({
+    savedHours: form?.draft.phaseZeroBillableHours ?? selected.draft.phaseZeroBillableHours,
+    currentApprovedHours: currentPhaseZeroHours,
+    status: selected.status,
+    transferred: quotationClosed,
+  }) : 0;
+  const commercialDirty = dirty || phaseZeroNeedsSave;
+  const displayDraft = form && phaseZeroNeedsSave
+    ? { ...form.draft, phaseZeroBillableHours: visiblePhaseZeroHours }
+    : form?.draft ?? null;
 
 
   // Compatibilidad con cotizaciones anteriores a la generación con catálogo.
@@ -314,7 +321,7 @@ export function QuotationWorkspacePage() {
         form?.draft.teams.some((team) => team.teamId === teamId));
     }));
   const aiAcceptBlockReason = selected ? quotationAiAcceptanceBlockReason(selected, {
-    editable, dirty, isLatest: selected.id === versions.at(-1)?.id,
+    editable, dirty: commercialDirty, isLatest: selected.id === versions.at(-1)?.id,
   }) : null;
   const editTeamById = (teamId: string, patch: Partial<QuotationDraftData['teams'][number]>) => {
     if (!editable || !form) return;
@@ -607,7 +614,7 @@ export function QuotationWorkspacePage() {
   };
   const exportQuotation = async (format: 'pptx' | 'xlsx') => {
     if (!project || !selected || exporting) return;
-    if (dirty) {
+    if (commercialDirty) {
       reportError('Guarda o descarta los cambios antes de exportar la versión.');
       return;
     }
@@ -745,7 +752,7 @@ export function QuotationWorkspacePage() {
                       version={selected}
                       adjusting={adjustingAiVersionId === selected.id}
                       editable={editable}
-                      dirty={dirty}
+                      dirty={commercialDirty}
                       saving={saveDraft.isPending}
                       accepting={lifecycle.acceptAi.isPending}
                       acceptedBy={recentAiAcceptance?.versionId === selected.id
@@ -839,7 +846,7 @@ export function QuotationWorkspacePage() {
                       no la opción de presentación «Por equipo». */}
                   <QuotationPhaseWorkspace
                       commercialMode={form.draft.mode}
-                      historicalHours={form.draft.phaseZeroBillableHours ?? project?.phaseZeroHours ?? 0}
+                      historicalHours={visiblePhaseZeroHours}
                       draft={form.draft}
                       phases={phaseRows}
                       teams={teamRows}
@@ -964,16 +971,14 @@ export function QuotationWorkspacePage() {
             <aside className={styles.sidebar}>
               <QuotationCommercialSummary
                 version={selected}
-                draft={form?.draft ?? null}
+                draft={displayDraft}
                 hourlyRate={form?.hourlyRate ?? null}
                 tax={form?.tax ?? 'iva19'}
                 currency={form?.currency ?? 'UF'}
                 teamNames={teamById}
-                historicalHours={selected?.status === 'draft'
-                  ? (form?.draft.phaseZeroBillableHours ?? project?.phaseZeroHours ?? 0)
-                  : (form?.draft.phaseZeroBillableHours ?? 0)}
+                historicalHours={visiblePhaseZeroHours}
                 editable={editable}
-                dirty={dirty}
+                dirty={commercialDirty}
                 saving={saveDraft.isPending}
                 onSave={() => void save()}
                 actions={selected && project ? (
@@ -981,7 +986,8 @@ export function QuotationWorkspacePage() {
                     key={selected.id}
                     project={project} version={selected}
                     quotation={quotation ?? null}
-                    canOperate={mayWrite} hasUnsavedChanges={dirty}
+                    canOperate={mayWrite} hasUnsavedChanges={commercialDirty}
+                    historicalHoursChanged={phaseZeroLockedMismatch}
                     embedded showAiAcceptance={false}
                   />
                 ) : null}
@@ -991,9 +997,9 @@ export function QuotationWorkspacePage() {
           </div>
         )}
         <QuotationDraftSaveBar
-          visible={editable && (dirty || (adjustingAiVersionId === selected?.id &&
+          visible={editable && (commercialDirty || (adjustingAiVersionId === selected?.id &&
             selected?.aiReviewStatus === 'pending' && selected?.origin === 'ai'))}
-          dirty={dirty}
+          dirty={commercialDirty}
           saving={saveDraft.isPending}
           fromAi={Boolean(selected?.draft.aiPoc)}
           onDiscard={discardChanges}
