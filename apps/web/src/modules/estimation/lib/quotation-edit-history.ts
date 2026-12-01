@@ -126,3 +126,58 @@ export function restoreQuotationTeamFromHistory(
 
   return { draft: { ...current, teams, phases }, recoveredHours };
 }
+
+
+/** Estado ajeno a la replanificación de dotación. La replanificación EDT v2
+ * solo cambia duración de equipos, ventanas derivadas, fases y HH del hito
+ * TL-GOV. Un cambio manual en cualquier otra HH o detalle invalida el retorno
+ * automático a un snapshot antiguo.
+ */
+function workforceStableFields(draft: QuotationDraftData, targetTeamId: string) {
+  const { teams, phases: _phases, edtStageSettings, edtHourAdjustments,
+    analysisProjectionStatus: _projection, ...unchanged } = draft;
+  const originalStages = draft.aiPoc?.edt?.stages ?? [];
+  const stageNames = originalStages.map((stage) => ({
+    code: stage.code,
+    name: edtStageSettings?.find((row) => row.stageCode === stage.code)?.name ??
+      stage.name,
+  }));
+  return {
+    unchanged,
+    teams: teams.map((team) => ({
+      teamId: team.teamId,
+      collaborators: team.teamId === targetTeamId ? null : team.collaborators,
+      unit: team.unit, hoursPerWeek: team.hoursPerWeek,
+      dedicationPercent: team.dedicationPercent,
+    })),
+    stageNames,
+    // Cambiar manualmente otra tarea después de reducir dotación NO puede
+    // restaurarse a un snapshot antiguo sin perder ese cambio.
+    customHours: (edtHourAdjustments ?? []).filter((item) =>
+      item.wbs !== 'TL-GOV.01'),
+  };
+}
+
+/** Si volver a N colaboradores recupera exactamente una dotación anterior,
+ * restaurar su planificación y HH como estaban, sin hacer un nuevo cálculo.
+ * Si cambiaron horas/fases/equipos ajenos o cualquier detalle comercial,
+ * devuelve null y el caller utiliza la replanificación determinista actual.
+ */
+export function restoreQuotationWorkforceFromHistory(
+  current: QuotationDraftData, previous: readonly QuotationDraftData[],
+  teamId: string, collaborators: number,
+): QuotationDraftData | null {
+  const team = current.teams.find((row) => row.teamId === teamId);
+  if (!current.aiPoc?.edt || !team || !Number.isInteger(collaborators) ||
+      collaborators < 1 || collaborators > 100) return null;
+  const stable = workforceStableFields(current, teamId);
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const candidate = previous[i]!;
+    if (candidate.teams.find((row) => row.teamId === teamId)?.collaborators !==
+      collaborators) continue;
+    if (same(workforceStableFields(candidate, teamId), stable)) {
+      return clone(candidate);
+    }
+  }
+  return null;
+}
