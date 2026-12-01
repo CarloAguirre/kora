@@ -7,6 +7,7 @@ import { useConfirmAction } from '@/shared/components/ui/useConfirmAction';
 import { QuotationApprovalDialog, QuotationTransferDialog } from './QuotationLifecycleDialogs';
 import { useQuotationActiveTeams, useQuotationLifecycle } from '../api/quotation.queries';
 import styles from './QuotationCommercialLifecycleCard.module.css';
+import { QuotationHelpLabel, QuotationHelpTooltip } from './QuotationHelpTooltip';
 import { quotationCommercialBlockers } from './quotation-commercial-blockers';
 
 /** Los estados comerciales de la versión no son los estados del proyecto.
@@ -192,7 +193,7 @@ export function QuotationCommercialLifecycleCard({
   const content = (
     <>
       <div className={styles.heading}>
-        <h2>Ciclo comercial de la cotización</h2>
+        <h2><QuotationHelpLabel topic="transfer">Ciclo comercial de la cotización</QuotationHelpLabel></h2>
         <span>{transferred ? 'Traspasada' :
           version.status === 'approved' ? 'Aprobada · traspaso pendiente' :
           version.status === 'sent' ? 'Enviada al cliente' : 'Borrador'}</span>
@@ -205,8 +206,11 @@ export function QuotationCommercialLifecycleCard({
         <div className={styles.action}>
           <div><strong>1. Revisión del agente IA</strong>
             <p>Confirma perfiles, HH y cualquier ajuste manual; guarda antes de aceptar.</p></div>
-          <Button disabled={!canOperate || busy}
-            onClick={() => void acceptAi()}>Aceptar propuesta IA</Button>
+          <div className={styles.actionWithHelp}>
+            <Button disabled={!canOperate || busy}
+              onClick={() => void acceptAi()}>Aceptar propuesta IA</Button>
+            <QuotationHelpTooltip topic="aiAcceptance"/>
+          </div>
         </div>
       )}
       {version.origin === 'ai' && version.aiReviewStatus === 'accepted' &&
@@ -237,8 +241,11 @@ export function QuotationCommercialLifecycleCard({
           <div><strong>4. Traspaso pendiente</strong>
             <p>La versión aprobada permanece registrada. El proyecto todavía no ha recibido
               esta planificación.</p></div>
-          <Button disabled={!canOperate || busy || historicalHoursChanged}
-            onClick={openTransfer}>Traspasar ahora</Button>
+          <div className={styles.actionWithHelp}>
+            <Button disabled={!canOperate || busy || historicalHoursChanged}
+              onClick={openTransfer}>Traspasar ahora</Button>
+            <QuotationHelpTooltip topic="transfer"/>
+          </div>
         </div>}
       {transferred && <p className={styles.success}>
         Cotización cerrada y traspasada. Se registraron equipos, horas y plan de pagos.
@@ -279,9 +286,12 @@ export function QuotationCommercialLifecycleCard({
             disabled={!canOperate || busy || historicalHoursChanged}
             onClick={openApproval}>Registrar aprobación del cliente</Button>}
         {!closed && version.status === 'approved' &&
-          <Button variant="secondary"
-            disabled={!canOperate || busy || historicalHoursChanged}
-            onClick={openTransfer}>Traspasar al proyecto</Button>}
+          <div className={styles.actionWithHelp}>
+            <Button variant="secondary"
+              disabled={!canOperate || busy || historicalHoursChanged}
+              onClick={openTransfer}>Traspasar al proyecto</Button>
+            <QuotationHelpTooltip topic="transfer"/>
+          </div>}
         {closed && <p className={styles.success}>Cotización aprobada y traspasada. Historial cerrado.</p>}
       </div>
     );
