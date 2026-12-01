@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import styles from './QuotationPhaseWorkspace.module.css';
 
 type Props = {
   value: string;
@@ -74,9 +75,9 @@ export function QuotationPhaseNameInput({ value, disabled = false, onCommit }: P
         }}
         onBlur={commit} onKeyDown={handleKeyDown}
       />
-      {error && <span role="alert" style={{ color: 'var(--kora-danger)', fontSize: '11px' }}>
+      {error && <span role="alert" className={styles.phaseNameError}>
         {error}
-      </span>}
+      </span>
     </>
   );
 }
