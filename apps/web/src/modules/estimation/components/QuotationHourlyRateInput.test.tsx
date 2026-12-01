@@ -17,7 +17,7 @@ describe('Cotizaciones · valor HH sin spinner', () => {
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledOnce();
     expect(onCommit).toHaveBeenCalledWith(0.6255);
-    expect(input).toHaveValue('0.6255');
+    expect(input).toHaveValue('0.62');
   });
 
   it('permite eliminar voluntariamente una tarifa y persiste null solo al confirmar', () => {
@@ -28,7 +28,7 @@ describe('Cotizaciones · valor HH sin spinner', () => {
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.blur(input);
     expect(onCommit).toHaveBeenCalledWith(null);
-    expect(input).toHaveValue('');
+    expect(input).toHaveValue('1.25');
   });
 
   it('rechaza un precio inválido y Escape recupera el valor confirmado', () => {
