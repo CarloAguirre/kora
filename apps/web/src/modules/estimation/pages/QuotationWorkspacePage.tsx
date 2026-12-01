@@ -977,6 +977,7 @@ export function QuotationWorkspacePage() {
                 currency={form?.currency ?? 'UF'}
                 teamNames={teamById}
                 historicalHours={visiblePhaseZeroHours}
+                historicalSyncPending={phaseZeroNeedsSave}
                 editable={editable}
                 dirty={commercialDirty}
                 saving={saveDraft.isPending}
