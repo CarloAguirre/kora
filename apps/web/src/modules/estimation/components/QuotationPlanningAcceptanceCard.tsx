@@ -1,5 +1,6 @@
 import type { QuotationVersion } from '@kora/contracts';
 import { Card } from '@/shared/components/ui/Card';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import { buildReferenceDailyPlan, referenceDailyPlanCsv } from '../lib/quotation-reference-daily-plan';
 import styles from './QuotationPlanningAcceptanceCard.module.css';
 
@@ -50,7 +51,7 @@ export function QuotationPlanningAcceptanceCard({
     <Card>
       <div className={styles.head}>
         <div>
-          <h2>EDT de referencia · Gemini</h2>
+          <h2><QuotationHelpLabel topic="aiAcceptance">EDT de referencia · Gemini</QuotationHelpLabel></h2>
           <p>{detailed
             ? 'Estimación detallada del alcance KDM: cada actividad tiene HH por perfil y pertenece a un tramo cronológico.'
             : 'Desglose KDM legado. Las HH por tarea se distribuyeron desde los perfiles de la propuesta original.'}</p>
@@ -60,7 +61,9 @@ export function QuotationPlanningAcceptanceCard({
       {detailed && (
         <div className={styles.totals}>
           <div><span>Horas base</span><strong>{fmt(edt.totalHours)} HH</strong></div>
-          <div><span>Reserva ({fmt(edt.reservePercent ?? 0)}%)</span>
+          <div><QuotationHelpLabel topic="aiReserve">
+            Reserva ({fmt(edt.reservePercent ?? 0)}%)
+          </QuotationHelpLabel>
             <strong>{fmt(reserve)} HH</strong></div>
           <div><span>Base + reserva</span>
             <strong>{fmt(edt.totalWithReserve ?? edt.totalHours)} HH</strong></div>
@@ -68,7 +71,7 @@ export function QuotationPlanningAcceptanceCard({
       )}
       {stages.length > 0 && (
         <div className={styles.stageSection}>
-          <h3>Tramos propuestos</h3>
+          <h3><QuotationHelpLabel topic="relativeWeeks">Tramos propuestos</QuotationHelpLabel></h3>
           <p>Semanas relativas de referencia. El cronograma operativo se confirma después de la aprobación.</p>
           <div className={styles.stageList}>
             {stages.map((stage) => (
