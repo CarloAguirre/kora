@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { effectiveQuotationEdt, quotationEdtAssignments, type QuotationDraftData, type QuotationVersion } from '@kora/contracts';
 import { Card } from '@/shared/components/ui/Card';
 import { quotationTeamColor } from './quotation-team-colors';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
 import styles from './QuotationCommercialSummary.module.css';
 
 type TeamHours = { teamId: string; name: string; hours: number; color: string };
@@ -112,7 +113,7 @@ export function QuotationCommercialSummary({
     <Card>
       <section className={styles.summary} aria-label="Resumen comercial de cotización">
         <div className={styles.topLine}>
-          <span>Horas totales del proyecto</span>
+          <QuotationHelpLabel topic="summaryHours">Horas totales del proyecto</QuotationHelpLabel>
           {dirty && <span className={styles.unsaved}>Sin guardar</span>}
         </div>
         <div className={styles.bigNumber}>{fmt(hoursShown)}<small> hh</small></div>
@@ -122,17 +123,17 @@ export function QuotationCommercialSummary({
         </p>}
         {numbers.historicalHours > 0 && (
           <div className={styles.billableBreakdown} aria-label="Desglose de HH cobrables">
-            <div><span>Fase 0 · Levantamiento ya consumido</span><strong>{fmt(numbers.historicalHours)} HH</strong></div>
-            <div><span>Fases futuras · Trabajo estimado</span><strong>{fmt(futureHoursShown)} HH</strong></div>
+            <div><QuotationHelpLabel topic="phaseZero">Fase 0 · Levantamiento ya consumido</QuotationHelpLabel><strong>{fmt(numbers.historicalHours)} HH</strong></div>
+            <div><QuotationHelpLabel topic="teamHours">Fases futuras · Trabajo estimado</QuotationHelpLabel><strong>{fmt(futureHoursShown)} HH</strong></div>
             <small>Las HH de Fase 0 se cobran una sola vez y no se vuelven a planificar.</small>
           </div>
         )}
         <p className={styles.duration}>{duration}</p>
         <div className={styles.money}>
-          <div><span>Neto</span>
+          <div><QuotationHelpLabel topic="net">Neto</QuotationHelpLabel>
             <strong>{displayAmount(referenceOnly ? null : numbers.netAmount)}</strong></div>
-          <div><span>{tax === 'exempt' ? 'Total exento' :
-            tax === 'iva19' ? 'Total con IVA' : 'Total con IGV'}</span>
+          <div><QuotationHelpLabel topic="taxes">{tax === 'exempt' ? 'Total exento' :
+            tax === 'iva19' ? 'Total con IVA' : 'Total con IGV'}</QuotationHelpLabel>
             <strong>{displayAmount(referenceOnly ? null : numbers.totalAmount)}</strong></div>
         </div>
         {recurringMonthly > 0 && <p className={styles.recurring}>
