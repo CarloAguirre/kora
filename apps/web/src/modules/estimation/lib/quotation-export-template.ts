@@ -211,6 +211,32 @@ function patchSummary(xml: string, model: Model): string {
   set(22, 0, 'Reserva técnica: ' + reserve + ' HH registradas por separado. No duplicar esfuerzo comercial.');
   return serial(doc);
 }
+/** Identificadores de revisión en nombres definidos ocultos del libro.
+ * No añaden hojas ni modifican el formato visual corporativo.
+ */
+export function addQuotationExcelIdentityNames(work: Document, identity: QuotationExcelIdentity): void {
+  const list = work.getElementsByTagNameNS(NS, 'sheets')[0];
+  if (!list) throw new Error('Libro corporativo sin hojas.');
+  work.getElementsByTagNameNS(NS, 'definedNames')[0]?.remove();
+  const metadata = el(work, 'definedNames');
+  const values: Record<keyof typeof KORA_EDT_METADATA_NAMES, string> = {
+    schema: identity.schema,
+    versionId: identity.versionId,
+    revision: String(identity.revision),
+    sheets: identity.sheets.join('|'),
+    fingerprint: identity.fingerprint,
+    rowCount: String(identity.rowCount),
+  };
+  for (const key of Object.keys(KORA_EDT_METADATA_NAMES) as
+      Array<keyof typeof KORA_EDT_METADATA_NAMES>) {
+    const field = el(work, 'definedName');
+    field.setAttribute('name', KORA_EDT_METADATA_NAMES[key]);
+    field.setAttribute('hidden', '1');
+    field.textContent = '"' + values[key].replace(/"/g, '""') + '"';
+    metadata.appendChild(field);
+  }
+  list.parentNode?.insertBefore(metadata, list.nextSibling);
+}
 function workbookNames(cfb: TemplateArchive, keep: Set<string>, identity: QuotationExcelIdentity): void {
   const work = readXml(cfb, 'xl/workbook.xml');
   const rels = readXml(cfb, 'xl/_rels/workbook.xml.rels');
@@ -234,28 +260,7 @@ function workbookNames(cfb: TemplateArchive, keep: Set<string>, identity: Quotat
   // Resumen se presenta primero, como en una EDT ejecutiva.
   const summary = Array.from(list.children).find((s) => s.getAttribute('name') === 'Resumen');
   if (summary) list.insertBefore(summary, list.firstChild);
-  const defined = work.getElementsByTagNameNS(NS,'definedNames')[0];
-  defined?.remove(); // zonas impresas antiguas de Zurich
-  // Identidad de exportación en nombres definidos ocultos. Excel conserva
-  // estos datos al editar celdas; no agrega hojas ni cambia estilos/layout.
-  const metadata = el(work, 'definedNames');
-  const values: Record<keyof typeof KORA_EDT_METADATA_NAMES, string> = {
-    schema: identity.schema,
-    versionId: identity.versionId,
-    revision: String(identity.revision),
-    sheets: identity.sheets.join('|'),
-    fingerprint: identity.fingerprint,
-    rowCount: String(identity.rowCount),
-  };
-  for (const key of Object.keys(KORA_EDT_METADATA_NAMES) as
-      Array<keyof typeof KORA_EDT_METADATA_NAMES>) {
-    const field = el(work, 'definedName');
-    field.setAttribute('name', KORA_EDT_METADATA_NAMES[key]);
-    field.setAttribute('hidden', '1');
-    field.textContent = '"' + values[key].replace(/"/g, '""') + '"';
-    metadata.appendChild(field);
-  }
-  list.parentNode?.insertBefore(metadata, list.nextSibling);
+  addQuotationExcelIdentityNames(work, identity);
   const calc = work.getElementsByTagNameNS(NS,'calcPr')[0];
   if (calc) calc.setAttribute('fullCalcOnLoad','1');
   writeXml(cfb,'xl/workbook.xml',work);
