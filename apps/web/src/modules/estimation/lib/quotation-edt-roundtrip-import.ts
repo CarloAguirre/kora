@@ -44,7 +44,7 @@ const label = (value: unknown): string =>
  * ante fórmulas en Excel. No interpretar esa protección como edición.
  */
 const exportedText = (text: string): string =>
-  /^[=+\\-@\\t\\r]/.test(text) ? "'" + text : text;
+  /^[=+@-]/.test(text) ? "'" + text : text;
 const inputText = (value: unknown, previous: string): string => {
   const text = label(value);
   return text === exportedText(previous) ? previous : text;
