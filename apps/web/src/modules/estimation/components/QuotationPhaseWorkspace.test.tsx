@@ -73,7 +73,7 @@ const callbacks = {
   onEditTaskHours: vi.fn(), onEditTaskFixed: vi.fn(), onEditTaskTeam: vi.fn(),
   onEditGroupHours: vi.fn(), onEditStage: vi.fn(), onOpenRoleMapping: vi.fn(),
   onAddTask: vi.fn(), onDeleteTask: vi.fn(),
-  onEditTaskName: vi.fn(),
+  onEditTaskName: vi.fn(), onEditTaskDescription: vi.fn(),
   onImportTaskExcel: vi.fn().mockResolvedValue(undefined),
   onRemoveCommercialPhase: vi.fn(),
 };
@@ -166,10 +166,15 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(screen.queryByText(/Fase 1 la crea Kora/)).not.toBeInTheDocument();
   });
 
-  it('muestra grilla de cuatro columnas; solo equipos reales, HH editable y Fija real', () => {
+  it('muestra grilla de seis columnas con descripción, equipos reales, HH y Fija', () => {
     renderEditor(mappedDraft);
     expect(screen.getAllByText('Tarea')).toHaveLength(2);
+    expect(screen.getAllByText('Descripción detallada')).toHaveLength(2);
     expect(screen.getAllByText('Equipo')).toHaveLength(2);
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Fullstack' }))
+      .toHaveValue('Servicio SOAP');
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Tester' }))
+      .toHaveValue('Servicio SOAP');
     expect(screen.getAllByText('Fija')).toHaveLength(2);
     expect(screen.queryByText('Perfil requerido: Fullstack')).not.toBeInTheDocument();
     expect(screen.queryByText('Descripción y referencias')).not.toBeInTheDocument();
@@ -187,6 +192,63 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     expect(callbacks.onEditTaskHours).not.toHaveBeenCalled();
     fireEvent.blur(taskHours);
     expect(callbacks.onEditTaskHours).toHaveBeenCalledWith('T01.01', 'Fullstack', 15.5);
+  });
+
+  it('permite editar la descripción por perfil desde la tabla sin alterar horas', () => {
+    renderEditor(mappedDraft);
+    const fullstack = screen.getByRole('textbox', {
+      name: 'Descripción de T01.01 · Fullstack',
+    });
+    fireEvent.focus(fullstack);
+    fireEvent.change(fullstack, { target: {
+      value: 'Implementar endpoints SOAP y mapear errores de integración.',
+    } });
+    expect(callbacks.onEditTaskDescription).not.toHaveBeenCalled();
+    fireEvent.blur(fullstack);
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledOnce();
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledWith(
+      'T01.01', 'Fullstack',
+      'Implementar endpoints SOAP y mapear errores de integración.');
+    expect(callbacks.onEditTaskHours).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Descripción de T01.01 · Tester' }))
+      .toHaveValue('Servicio SOAP');
+  });
+
+  it('tareas comerciales nuevas tienen columna de descripción y las cerradas son solo lectura', () => {
+    const added = quotationDraftDataSchema.parse({
+      ...mappedDraft,
+      edtCommercialTasks: [{
+        wbs: 'KT-0777e456-fd76-445e-83f1-afc25061c105',
+        stageCode: 'T01', name: 'Documentar APIs', description: 'Guía técnica y manual',
+        teamId: dev, hours: 2, fixed: false,
+      }],
+    });
+    renderEditor(added);
+    const field = screen.getByRole('textbox', {
+      name: 'Descripción de KT-0777e456-fd76-445e-83f1-afc25061c105 · Tarea comercial',
+    });
+    expect(field).toHaveValue('Guía técnica y manual');
+    fireEvent.change(field, { target: { value: 'Manual actualizado' } });
+    fireEvent.blur(field);
+    expect(callbacks.onEditTaskDescription).toHaveBeenCalledWith(
+      'KT-0777e456-fd76-445e-83f1-afc25061c105',
+      'Tarea comercial', 'Manual actualizado');
+  });
+
+  it('el texto descriptivo de una cotización cerrada se puede leer pero no modificar', () => {
+    render(<QuotationPhaseWorkspace phases={mappedDraft.phases}
+      teams={mappedDraft.teams} edt={edt} draft={mappedDraft}
+      teamNames={teams} roleTeamIds={mappedDraft.aiPoc?.roleTeamIds}
+      activeTeams={[{ id: dev, name: 'Desarrollo' }, { id: qa, name: 'QA' }]}
+      editable={false} onEditPhase={callbacks.onEditPhase}
+      onAddPhase={callbacks.onAddPhase} onRemovePhase={callbacks.onRemovePhase}
+      onEditTaskDescription={callbacks.onEditTaskDescription} />);
+    const description = screen.getByRole('textbox', {
+      name: 'Descripción de T01.01 · Fullstack',
+    });
+    expect(description).toHaveValue('Servicio SOAP');
+    expect(description).toHaveAttribute('readonly');
+    expect(description).not.toBeDisabled();
   });
 
   it('no presenta perfiles IA como equipos; solicita asociación antes de asignar tareas', () => {
