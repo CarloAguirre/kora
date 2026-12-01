@@ -78,15 +78,15 @@ describe('EDT comercial: equipos, tareas Fija y redistribución por centésimos'
     const base = source();
     const original = structuredClone(base.aiPoc?.edt);
     const edited = withQuotationTaskDescription(base, 'T01.01', 'QA',
-      'Verificar API REST.\\nCasos positivos y negativos.');
+      'Verificar API REST.\nCasos positivos y negativos.');
     const rows = quotationEdtAssignments(edited).filter((row) => row.wbs === 'T01.01');
     expect(rows.map((row) => [row.role, row.description, row.hours])).toEqual([
       ['Desarrollo', 'REST', 10],
-      ['QA', 'Verificar API REST.\\nCasos positivos y negativos.', 10],
+      ['QA', 'Verificar API REST.\nCasos positivos y negativos.', 10],
     ]);
     expect(edited.edtTaskDescriptions).toEqual([{
       wbs: 'T01.01', role: 'QA',
-      description: 'Verificar API REST.\\nCasos positivos y negativos.',
+      description: 'Verificar API REST.\nCasos positivos y negativos.',
     }]);
     expect(edited.aiPoc?.edt).toEqual(original);
     expect(effectiveQuotationEdt(edited)?.totalHours).toBe(60);
@@ -94,13 +94,13 @@ describe('EDT comercial: equipos, tareas Fija y redistribución por centésimos'
     const roundtrip = quotationDraftDataSchema.parse(JSON.parse(JSON.stringify(edited)));
     expect(quotationEdtAssignments(roundtrip).find((row) =>
       row.wbs === 'T01.01' && row.role === 'QA')?.description)
-      .toBe('Verificar API REST.\\nCasos positivos y negativos.');
+      .toBe('Verificar API REST.\nCasos positivos y negativos.');
     const mapped = projectPocRolesToQuotationDraft(roundtrip,
       { Desarrollo: dev, QA: qa });
     const reconciled = reconcilePocCommercialDraft(mapped);
     expect(quotationEdtAssignments(reconciled).find((row) =>
       row.wbs === 'T01.01' && row.role === 'QA')?.description)
-      .toBe('Verificar API REST.\\nCasos positivos y negativos.');
+      .toBe('Verificar API REST.\nCasos positivos y negativos.');
     expect(reconciled.aiPoc?.edt).toEqual(original);
   });
 
