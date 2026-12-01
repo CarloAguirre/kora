@@ -230,10 +230,56 @@ describe('Cotización HTML v5 · fases y tareas', () => {
     fireEvent.blur(groupHours);
     expect(callbacks.onEditGroupHours).toHaveBeenCalledWith(
       dev, 10, 'T01', undefined);
-    fireEvent.change(screen.getByDisplayValue('Portal'),
-      { target: { value: 'Portal postventa' } });
+    const nameInput = screen.getByDisplayValue('Portal');
+    fireEvent.focus(nameInput);
+    fireEvent.change(nameInput, { target: { value: 'Portal ' } });
+    expect(nameInput).toHaveValue('Portal ');
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.change(nameInput, { target: { value: 'Portal postventa' } });
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.blur(nameInput);
     expect(callbacks.onEditStage).toHaveBeenCalledWith(
       'T01', { name: 'Portal postventa' });
+  });
+
+  it('guarda al confirmar el nombre de una fase agregada por el usuario a la EDT IA', () => {
+    const stageCode = 'KS-0777e456-fd76-445e-83f1-afc25061c103';
+    const custom = quotationDraftDataSchema.parse({
+      ...mappedDraft,
+      edtCommercialStages: [{
+        code: stageCode, name: 'Nueva fase', startWeek: 4, durationWeeks: 2,
+      }],
+    });
+    renderEditor(custom);
+    const input = screen.getByDisplayValue('Nueva fase');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'Nueva fase ' } });
+    expect(input).toHaveValue('Nueva fase ');
+    fireEvent.change(input, { target: { value: 'Nueva fase de integración' } });
+    expect(callbacks.onEditStage).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(callbacks.onEditStage).toHaveBeenCalledWith(
+      stageCode, { name: 'Nueva fase de integración' });
+  });
+
+  it('confirma fases manuales sin EDT por Enter y conserva los espacios entre palabras', () => {
+    const manual = quotationDraftDataSchema.parse({
+      mode: 'phases',
+      phases: [{ name: 'Producción', startWeek: 1, durationWeeks: 2, teamHours: [] }],
+    });
+    render(<QuotationPhaseWorkspace phases={manual.phases} teams={[]}
+      editable teamNames={teams}
+      onEditPhase={callbacks.onEditPhase}
+      onAddPhase={callbacks.onAddPhase}
+      onRemovePhase={callbacks.onRemovePhase} />);
+    const input = screen.getByDisplayValue('Producción');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'Diseño ' } });
+    fireEvent.change(input, { target: { value: 'Diseño técnico y pruebas' } });
+    expect(callbacks.onEditPhase).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(callbacks.onEditPhase).toHaveBeenCalledWith(0,
+      { name: 'Diseño técnico y pruebas' });
   });
 
   it('agrega y elimina módulos manuales sin EDT, conservando acciones históricas', () => {
