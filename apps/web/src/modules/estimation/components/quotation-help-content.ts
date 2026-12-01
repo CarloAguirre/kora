@@ -112,7 +112,7 @@ export const quotationHelp = {
   },
   importExport: {
     title: 'Importar y exportar EDT',
-    body: 'Exportar descarga la versión guardada sin aprobarla. Importar EDT acepta el Excel corporativo de la misma versión y revisión, valida las filas WBS × perfil y muestra las diferencias antes de aplicar una sola edición del borrador. Luego debes guardar.',
+    body: 'Puedes descargar el Excel de esta cotización, editar las tareas, horas, equipos o descripciones, y volver a subirlo con «Importar EDT». Kora te mostrará qué cambió antes de aplicarlo. Después, pulsa «Guardar ajustes» para conservar los cambios en una nueva revisión de la cotización.',
   },
   aiReserve: {
     title: 'Reserva IA referencial',
