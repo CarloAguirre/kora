@@ -43,6 +43,21 @@ const baseProps = {
 };
 
 describe('QuotationCommercialSummary · fidelidad comercial sin alterar el cálculo', () => {
+  it('no multiplica dos veces 50 % de dedicación en la vista previa manual', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft, mode: 'team', aiPoc: null, phaseZeroBillableHours: 0,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 1,
+        hoursPerWeek: 20, dedicationPercent: 50 }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5}/>);
+    // El servidor calcula 1 persona × 1 semana × 20 HH = 20 HH.
+    expect(screen.getByText('20')).toBeInTheDocument();
+    expect(screen.getByText('10 UF')).toBeInTheDocument();
+    expect(screen.getByText('11,9 UF')).toBeInTheDocument();
+  });
+
+
   it('aclara horas cobrables, neto e impuesto sin cambiar cifras', () => {
     const draft: QuotationDraftData = {
       ...version.draft,
