@@ -65,6 +65,18 @@ const renderTeams = (draft: typeof manual, view: 'team' | 'phases' = 'team') =>
     view={view} {...handlers}/>);
 
 describe('Equipos · fuente visual prototipo HTML v5', () => {
+  it('ofrece ayuda contextual por columna sin suponer que el líder forma parte de toda dotación', () => {
+    renderTeams(mappedEdtDraft);
+    const people = screen.getByRole('button', { name: 'Ayuda: Número de colaboradores' });
+    fireEvent.focus(people);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No añade automáticamente un líder');
+    fireEvent.blur(people);
+    expect(screen.getByRole('button', { name: 'Ayuda: HH semanales' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda: Dedicación porcentual' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda: Horas del equipo' })).toBeInTheDocument();
+  });
+
+
   it('admite Supr y escritura completa de colaboradores EDT antes de replanificar', () => {
     handlers.onEditMappedCollaborators.mockClear();
     renderTeams(mappedEdtDraft);
