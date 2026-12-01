@@ -759,6 +759,26 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(result.getElementsByTagNameNS(ns, 'f')).toHaveLength(0);
   });
 
+  it('amplía el rango OOXML al exportar más tareas que el ejemplo corporativo', () => {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const xml = '<x:worksheet xmlns:x="' + ns + '">' +
+      '<x:dimension ref="A1:P5"/><x:sheetData>' +
+      '<x:row r="1"><x:c r="A1" s="4"/></x:row>' +
+      '<x:row r="2"><x:c r="A2" s="10"/></x:row>' +
+      '<x:row r="4"><x:c r="A4" s="16"/></x:row>' +
+      '<x:row r="5"><x:c r="A5" s="24"/></x:row>' +
+      '</x:sheetData></x:worksheet>';
+    const result = new DOMParser().parseFromString(patchStyledTableSheet(xml, {
+      title: 'Proyecto', subtitle: 'Referencia Kora',
+      headers: ['WBS', 'HH base'],
+      data: Array.from({ length: 20 }, (_, i) => ['T01.' + (i + 1), i + 1]),
+    }), 'application/xml');
+    expect(result.getElementsByTagNameNS(ns, 'dimension')[0]?.getAttribute('ref'))
+      .toBe('A1:B24');
+    expect(Array.from(result.getElementsByTagNameNS(ns, 'row'))
+      .some((row) => row.getAttribute('r') === '24')).toBe(true);
+  });
+
   it('permite reemplazar el estilo de fecha heredado de la fila de ejemplo', () => {
     const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const xml = '<x:worksheet xmlns:x="' + ns + '"><x:sheetData>' +
