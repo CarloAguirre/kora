@@ -344,14 +344,13 @@ export function ProjectsBillingSection() {
 
   const renderStatusAction = (entry: BillingLedgerEntry) => {
     if (entry.status === "pendiente" || entry.status === "por_facturar") {
-      // Lo normal es facturar al cumplirse el hito; antes se puede, pero como acción secundaria.
+      // Mismo botón que en Soporte, para que las dos pestañas de Facturación se vean iguales.
       return (
         <Button
           size="sm"
-          variant={entry.status === "pendiente" ? "outline" : "primary"}
           onClick={() => setDialog({ kind: "issue-milestone", entry })}
         >
-          Subir factura
+          Registrar factura
         </Button>
       );
     }
@@ -361,7 +360,7 @@ export function ProjectsBillingSection() {
           size="sm"
           onClick={() => setDialog({ kind: "pay-milestone", entry })}
         >
-          Marcar pagado
+          Marcar como pagado
         </Button>
       );
     }

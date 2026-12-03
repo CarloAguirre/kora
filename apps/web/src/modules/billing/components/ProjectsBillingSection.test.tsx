@@ -67,7 +67,7 @@ describe('Facturacion > Proyectos: documentos en la tabla', () => {
   it('envia la imagen real al marcar la factura como pagada desde la tabla', async () => {
     const pay = vi.spyOn(projectsApi, 'markPaymentMilestonePaid').mockResolvedValue(undefined);
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar pagado' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar como pagado' }));
     const file = new File(['image'], 'boleta.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('Adjuntar comprobante (opcional)'), { target: { files: [file] } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -82,7 +82,7 @@ describe('Facturacion > Proyectos: documentos en la tabla', () => {
     const table = screen.getByRole('table', { name: 'Tramos de pago de proyectos' });
     expect(within(table).getByRole('button', { name: 'Subir documento' })).toBeInTheDocument();
     expect(within(table).getByRole('button', { name: 'Ver factura' })).toBeInTheDocument();
-    expect(within(table).queryByRole('button', { name: 'Subir factura' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: 'Registrar factura' })).not.toBeInTheDocument();
   });
 
   it('no ofrece cargar documentos a usuarios de solo lectura', () => {
@@ -117,7 +117,7 @@ describe('Facturacion > Proyectos: documentos en la tabla', () => {
     entries = [{ ...row, status: 'por_facturar', folio: null, issuedAt: null }];
     const issue = vi.spyOn(projectsApi, 'issuePaymentMilestoneInvoice').mockResolvedValue(undefined);
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Subir factura' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar factura' }));
     fireEvent.change(screen.getByLabelText('N° de documento (folio)'), { target: { value: '5555' } });
     const file = new File(['%PDF-1.4'], 'factura.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText('Adjuntar factura (PDF, opcional)'), { target: { files: [file] } });
