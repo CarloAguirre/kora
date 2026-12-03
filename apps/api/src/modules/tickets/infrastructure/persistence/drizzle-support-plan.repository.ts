@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, ne, sql, supportMonthlyPeriods, supportPlanProjects, supportPlans, type Database } from '@kora/db';
+import { and, desc, eq, inArray, sql, supportMonthlyPeriods, supportPlanProjects, supportPlans, type Database } from '@kora/db';
 import type { TransactionContext } from '@kora/core';
 import type { SupportPlan } from '../../domain/entities/support-plan.entity';
 import type {
@@ -34,6 +34,8 @@ export class DrizzleSupportPlanRepository implements SupportPlanRepository {
       .from(supportPlanProjects)
       .innerJoin(supportPlans, eq(supportPlanProjects.planId, supportPlans.id))
       .where(and(eq(supportPlanProjects.developmentProjectId, projectId), eq(supportPlans.status, 'active')))
+      // Puede haber varios (renovación creada antes de que venza el actual): primero el ya vigente, luego el más reciente.
+      .orderBy(sql`(${supportPlans.startDate} <= current_date) desc`, desc(supportPlans.startDate))
       .limit(1);
     const row = linked[0]?.plan;
     return row ? toRecord(row as SupportPlanRow) : null;
@@ -189,24 +191,6 @@ export class DrizzleSupportPlanRepository implements SupportPlanRepository {
       .select({ developmentProjectId: supportPlanProjects.developmentProjectId })
       .from(supportPlanProjects)
       .where(eq(supportPlanProjects.planId, planId));
-    return rows.map((row) => row.developmentProjectId);
-  }
-
-  async findProjectIdsAlreadyLinked(
-    developmentProjectIds: readonly string[],
-    excludingPlanId?: string,
-    context?: TransactionContext,
-  ): Promise<string[]> {
-    if (developmentProjectIds.length === 0) return [];
-    const db = resolveDb(this.database, context);
-    const conditions = [inArray(supportPlanProjects.developmentProjectId, [...developmentProjectIds]), eq(supportPlans.status, 'active')];
-    if (excludingPlanId) conditions.push(ne(supportPlans.id, excludingPlanId));
-
-    const rows = await db
-      .select({ developmentProjectId: supportPlanProjects.developmentProjectId })
-      .from(supportPlanProjects)
-      .innerJoin(supportPlans, eq(supportPlanProjects.planId, supportPlans.id))
-      .where(and(...conditions));
     return rows.map((row) => row.developmentProjectId);
   }
 }

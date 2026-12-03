@@ -20,7 +20,6 @@ import { SupportPlan } from '../../domain/entities/support-plan.entity';
 import {
   SupportPlanContactNotFoundError,
   SupportPlanProjectClientMismatchError,
-  SupportPlanProjectAlreadyLinkedError,
   SupportPlanProjectNotEligibleError,
   SupportPlanProjectNotFoundError,
 } from '../../domain/errors/support-plan.errors';
@@ -197,14 +196,14 @@ export class CreateSupportPlanUseCase implements UseCase<CreateSupportPlanComman
   ): Promise<
     Result<
       { id: string; name: string }[],
-      SupportPlanProjectNotFoundError | SupportPlanProjectNotEligibleError | SupportPlanProjectClientMismatchError | SupportPlanProjectAlreadyLinkedError
+      SupportPlanProjectNotFoundError | SupportPlanProjectNotEligibleError | SupportPlanProjectClientMismatchError
     >
   > {
     const found = await this.projects.findManyByIds(developmentProjectIds);
     const byId = new Map(found.map((project) => [project.id, project]));
 
-    const alreadyLinked = new Set(await this.plans.findProjectIdsAlreadyLinked(developmentProjectIds));
-
+    // Un proyecto puede estar en más de un contrato activo (p. ej. la renovación
+    // del año siguiente se crea antes de que venza el actual).
     const eligible: { id: string; name: string }[] = [];
     for (const id of developmentProjectIds) {
       const project = byId.get(id);
@@ -213,7 +212,6 @@ export class CreateSupportPlanUseCase implements UseCase<CreateSupportPlanComman
         return err(new SupportPlanProjectNotEligibleError(project.name));
       }
       if (project.clientId !== clientId) return err(new SupportPlanProjectClientMismatchError(project.name));
-      if (alreadyLinked.has(id)) return err(new SupportPlanProjectAlreadyLinkedError(project.name));
       eligible.push({ id: project.id, name: project.name });
     }
     return ok(eligible);

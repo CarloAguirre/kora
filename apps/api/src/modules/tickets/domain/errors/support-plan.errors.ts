@@ -61,12 +61,6 @@ export class SupportPlanProjectClientMismatchError extends ConflictError {
   }
 }
 
-export class SupportPlanProjectAlreadyLinkedError extends ConflictError {
-  constructor(projectName: string) {
-    super(`"${projectName}" ya está cubierto por otro contrato de soporte activo.`, 'SUPPORT_PLAN_PROJECT_ALREADY_LINKED');
-  }
-}
-
 export class SupportInvoiceNotFoundError extends NotFoundError {
   constructor(identifier: string) {
     super('Factura de soporte', identifier, 'SUPPORT_INVOICE_NOT_FOUND');

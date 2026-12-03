@@ -22,7 +22,6 @@ function buildUseCase(options: { nameTaken?: boolean } = {}) {
   const savedPlans: SupportPlan[] = [];
   const plans = {
     findBySlug: vi.fn().mockResolvedValue(null),
-    findProjectIdsAlreadyLinked: vi.fn().mockResolvedValue([]),
     save: vi.fn(async (plan: SupportPlan) => void savedPlans.push(plan)),
     linkProjects: vi.fn().mockResolvedValue(undefined),
     createInitialPeriod: vi.fn().mockResolvedValue(undefined),

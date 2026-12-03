@@ -7,7 +7,6 @@ import { PROJECT_REPOSITORY, type ProjectRepository } from '../../../projects/do
 import {
   SupportPlanContactNotFoundError,
   SupportPlanNotFoundError,
-  SupportPlanProjectAlreadyLinkedError,
   SupportPlanProjectClientMismatchError,
   SupportPlanProjectNotEligibleError,
   SupportPlanProjectNotFoundError,
@@ -147,12 +146,11 @@ export class UpdateSupportPlanUseCase implements UseCase<UpdateSupportPlanComman
   ): Promise<
     Result<
       void,
-      SupportPlanProjectNotFoundError | SupportPlanProjectNotEligibleError | SupportPlanProjectClientMismatchError | SupportPlanProjectAlreadyLinkedError
+      SupportPlanProjectNotFoundError | SupportPlanProjectNotEligibleError | SupportPlanProjectClientMismatchError
     >
   > {
     const found = await this.projects.findManyByIds(developmentProjectIds);
     const byId = new Map(found.map((project) => [project.id, project]));
-    const alreadyLinked = new Set(await this.plans.findProjectIdsAlreadyLinked(developmentProjectIds, planId));
 
     for (const id of developmentProjectIds) {
       const project = byId.get(id);
@@ -161,7 +159,6 @@ export class UpdateSupportPlanUseCase implements UseCase<UpdateSupportPlanComman
         return err(new SupportPlanProjectNotEligibleError(project.name));
       }
       if (project.clientId !== clientId) return err(new SupportPlanProjectClientMismatchError(project.name));
-      if (alreadyLinked.has(id)) return err(new SupportPlanProjectAlreadyLinkedError(project.name));
     }
     return ok(undefined);
   }

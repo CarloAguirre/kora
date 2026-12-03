@@ -101,7 +101,9 @@ export interface SupportPlanRepository {
    * el ETL contra un proyecto "contenedor" de soporte); si no hay, busca vía
    * `support_plan_projects` (contratos nuevos, que enlazan proyectos de
    * desarrollo terminados). Reemplaza a `findActiveForProject` en el gate de
-   * creación de tickets.
+   * creación de tickets. Un proyecto de desarrollo puede estar en más de un
+   * contrato activo (renovaciones): gana el que ya está vigente y, entre esos,
+   * el de inicio más reciente.
    */
   findActiveForProjectOrLinked(projectId: string, context?: TransactionContext): Promise<SupportPlanRecord | null>;
   listPeriodsForPlan(planId: string, context?: TransactionContext): Promise<SupportMonthlyPeriodRecord[]>;
@@ -127,17 +129,6 @@ export interface SupportPlanRepository {
   /** Reemplaza los proyectos de desarrollo cubiertos por el plan (borra y vuelve a insertar) — usado al crear y al editar. */
   linkProjects(planId: string, developmentProjectIds: readonly string[], context?: TransactionContext): Promise<void>;
   listLinkedProjectIds(planId: string, context?: TransactionContext): Promise<string[]>;
-  /**
-   * Ids de proyectos de desarrollo que YA están cubiertos por algún OTRO plan
-   * `active` — para rechazar dobles contratos sobre el mismo proyecto.
-   * `excludingPlanId` evita que un plan, al editarse, se detecte a sí mismo
-   * como conflicto sobre sus propios proyectos ya vinculados.
-   */
-  findProjectIdsAlreadyLinked(
-    developmentProjectIds: readonly string[],
-    excludingPlanId?: string,
-    context?: TransactionContext,
-  ): Promise<string[]>;
 }
 
 export const SUPPORT_PLAN_REPOSITORY = Symbol('SupportPlanRepository');
