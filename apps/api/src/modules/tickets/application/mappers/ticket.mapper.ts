@@ -12,7 +12,7 @@ import type { TicketProjectReference } from '../ports/ticket-project-reader.port
  * v2 guarda el valor crudo (clave de upsert idempotente en cada reimportación)
  * — este es el único lugar que lo traduce al código que la gente reconoce.
  */
-function formatTicketCode(legacyId: string | null, serviceType: TicketServiceType | null): string | null {
+export function formatTicketCode(legacyId: string | null, serviceType: TicketServiceType | null): string | null {
   if (!legacyId) return null;
   const digits = legacyId.replace(/\D/g, '').padStart(4, '0');
   if (serviceType === 'improvement') return `ME${digits}`;

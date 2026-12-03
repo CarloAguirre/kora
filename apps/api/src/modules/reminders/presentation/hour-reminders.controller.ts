@@ -15,6 +15,10 @@ import {
   SendSupportBillingDigestUseCase,
   type SendSupportBillingDigestResult,
 } from '../application/use-cases/send-support-billing-digest.use-case';
+import {
+  SendSupportBundleAlertsUseCase,
+  type SendSupportBundleAlertsResult,
+} from '../application/use-cases/send-support-bundle-alerts.use-case';
 
 /**
  * Ejecución manual de los recordatorios de horas — el equivalente al
@@ -30,6 +34,7 @@ export class HourRemindersController {
     private readonly missingHours: SendMissingHoursRemindersUseCase,
     private readonly pendingDigest: SendPendingHoursDigestUseCase,
     private readonly supportBillingDigest: SendSupportBillingDigestUseCase,
+    private readonly supportBundleAlerts: SendSupportBundleAlertsUseCase,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -69,6 +74,22 @@ export class HourRemindersController {
         onlyOnLastBusinessDay: false,
         onlyEmail,
       }),
+    );
+  }
+
+  /**
+   * Bolsas de soporte al 80% o más. Sin `onlyEmail` envía de verdad y marca
+   * cada bolsa como avisada (igual que la tarea diaria); con `onlyEmail` es una
+   * prueba: envía solo a esa persona, aunque la bolsa ya se haya avisado.
+   */
+  @Post('support-bundles')
+  @RequirePermissions('billing:manage')
+  async runSupportBundleAlerts(
+    @Query('dryRun') dryRun?: string,
+    @Query('onlyEmail') onlyEmail?: string,
+  ): Promise<SendSupportBundleAlertsResult> {
+    return unwrapOrThrow(
+      await this.supportBundleAlerts.execute({ today: chileDate(this.clock.now()), dryRun: dryRun !== 'false', onlyEmail }),
     );
   }
 }

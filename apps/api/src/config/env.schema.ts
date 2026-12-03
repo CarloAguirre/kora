@@ -83,6 +83,10 @@ export const envSchema = z.object({
   // queda cerrado (403), nunca abierto.
   EXPORT_API_KEY: z.string().trim().min(32, 'EXPORT_API_KEY debe tener al menos 32 caracteres.').optional(),
 
+  // API key de la integración con Vakter (`/api/integrations/vakter/*`, header
+  // `X-Api-Key`). Opcional: sin ella esos endpoints quedan cerrados (403).
+  VAKTER_API_KEY: z.string().trim().min(32, 'VAKTER_API_KEY debe tener al menos 32 caracteres.').optional(),
+
   MAX_FAILED_LOGIN_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(5),
   ACCOUNT_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 

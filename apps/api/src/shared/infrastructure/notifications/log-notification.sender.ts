@@ -10,6 +10,7 @@ import type {
   ProjectPaymentMilestoneReadyNotification,
   ProjectReactivatedFromHoldNotification,
   SupportBillingDigestNotification,
+  SupportBundleLowBalanceNotification,
   TeamReportDataRequestEmail,
   ProjectTaskStatusEmail,
   UserInvitation,
@@ -121,6 +122,15 @@ export class LogNotificationSender implements NotificationSender {
       items: notification.items.map(
         (item) => `${item.clientName} · ${item.contractType} · ${item.status} · ${item.amount} ${item.currency} · ${item.usedHours}h`,
       ),
+    });
+  }
+
+  async sendSupportBundleLowBalance(notification: SupportBundleLowBalanceNotification): Promise<void> {
+    this.logger.info('[notificación] Bolsa de soporte por agotarse', {
+      to: notification.recipientEmail,
+      roles: notification.recipientRoles,
+      plan: `${notification.clientName} · ${notification.planName}`,
+      usage: `${notification.usedHours}/${notification.contractedHours}h (${notification.usedPercent}%)`,
     });
   }
 

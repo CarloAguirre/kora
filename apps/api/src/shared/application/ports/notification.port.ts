@@ -156,6 +156,36 @@ export interface SupportBillingDigestNotification {
   readonly items: readonly SupportBillingDigestItem[];
 }
 
+/** Por qué le llega el aviso de bolsa a cada destinatario — se lo dice el propio correo. */
+export type SupportBundleAlertRecipientRole = 'admin' | 'commercial' | 'leader';
+
+/**
+ * Una bolsa de soporte llegó al 80% de consumo (le queda 20% o menos) — a
+ * admin/PMO, al responsable comercial del cliente y a los líderes del contrato.
+ */
+export interface SupportBundleLowBalanceNotification {
+  readonly recipientEmail: string;
+  readonly recipientFirstName: string;
+  /** Uno o más: un mismo usuario puede ser líder y admin a la vez. */
+  readonly recipientRoles: readonly SupportBundleAlertRecipientRole[];
+  /** Slug (o id) del contrato: arma el enlace a su ficha. */
+  readonly planPath: string;
+  readonly clientName: string;
+  readonly planName: string;
+  readonly contractedHours: number;
+  /** Las mismas HH consumidas que muestra la ficha del contrato. */
+  readonly usedHours: number;
+  /** `contractedHours - usedHours`; negativo si ya se pasó de la bolsa. */
+  readonly remainingHours: number;
+  /** `usedHours / contractedHours` × 100, redondeado a entero. */
+  readonly usedPercent: number;
+  /** Fin del contrato (`YYYY-MM-DD`), si tiene. */
+  readonly endDate: string | null;
+  /** Valor de la HH extra una vez agotada la bolsa, en la moneda del contrato. */
+  readonly extraHourValue: number;
+  readonly currency: 'UF' | 'CLP' | 'USD';
+}
+
 /**
  * Correo de respaldo de "Pedir datos a los Líderes PM" (Reporte de equipo): sale
  * cuando el Líder PM no abrió la notificación en Kora dentro de 48 h.
@@ -198,6 +228,7 @@ export interface NotificationSender {
   sendMissingHoursReminder(notification: MissingHoursReminderNotification): Promise<void>;
   sendPendingHoursDigest(notification: PendingHoursDigestNotification): Promise<void>;
   sendSupportBillingDigest(notification: SupportBillingDigestNotification): Promise<void>;
+  sendSupportBundleLowBalance(notification: SupportBundleLowBalanceNotification): Promise<void>;
   sendTeamReportDataRequest(notification: TeamReportDataRequestEmail): Promise<void>;
   sendProjectTaskStatus(notification: ProjectTaskStatusEmail): Promise<void>;
 }

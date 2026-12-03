@@ -15,6 +15,7 @@ import { DrizzleSupportConsumptionReader } from './infrastructure/persistence/dr
 import { GetTicketUseCase } from './application/use-cases/get-ticket.use-case';
 import { ChangeTicketStatusUseCase } from './application/use-cases/change-ticket-status.use-case';
 import { DeleteTicketUseCase } from './application/use-cases/delete-ticket.use-case';
+import { AddTicketCommentUseCase } from './application/use-cases/add-ticket-comment.use-case';
 import { CreateTicketHhRequestUseCase } from './application/use-cases/create-ticket-hh-request.use-case';
 import { ListTicketHhRequestsUseCase } from './application/use-cases/list-ticket-hh-requests.use-case';
 import { ApproveTicketHhRequestUseCase } from './application/use-cases/approve-ticket-hh-request.use-case';
@@ -93,6 +94,7 @@ import { HoursModule } from '../hours/hours.module';
     GetTicketUseCase,
     ChangeTicketStatusUseCase,
     DeleteTicketUseCase,
+    AddTicketCommentUseCase,
     CreateTicketHhRequestUseCase,
     ListTicketHhRequestsUseCase,
     ApproveTicketHhRequestUseCase,
@@ -135,6 +137,10 @@ import { HoursModule } from '../hours/hours.module';
   // Los contratos de soporte y sus lectores los usa también el resumen de fin de mes de `RemindersModule`.
   exports: [
     GetSupportPlanUseCase,
+    // La integración con Vakter (modules/integrations/vakter) crea y comenta
+    // tickets con las mismas reglas que la web, sin duplicarlas.
+    CreateTicketUseCase,
+    AddTicketCommentUseCase,
     TICKET_REPOSITORY,
     SUPPORT_PLAN_REPOSITORY,
     SUPPORT_INVOICE_REPOSITORY,
@@ -142,6 +148,8 @@ import { HoursModule } from '../hours/hours.module';
     TICKET_PROJECT_READER,
     // El resumen de fin de mes (modules/reminders) usa el mismo monto que el panel de Facturación.
     SupportPlanCurrentBillingResolver,
+    // El aviso de bolsa por agotarse (modules/reminders) usa el mismo consumo que la ficha del contrato.
+    SupportPlanSummaryBuilder,
   ],
 })
 export class TicketsModule {}

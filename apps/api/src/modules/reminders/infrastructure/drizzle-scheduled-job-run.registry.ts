@@ -24,4 +24,13 @@ export class DrizzleScheduledJobRunRegistry implements ScheduledJobRunRegistry {
       .set({ finishedAt: new Date(), summary })
       .where(and(eq(scheduledJobRuns.jobName, jobName), eq(scheduledJobRuns.runDate, runDate)));
   }
+
+  async hasRun(jobName: string, runDate: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ jobName: scheduledJobRuns.jobName })
+      .from(scheduledJobRuns)
+      .where(and(eq(scheduledJobRuns.jobName, jobName), eq(scheduledJobRuns.runDate, runDate)))
+      .limit(1);
+    return rows.length > 0;
+  }
 }

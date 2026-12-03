@@ -14,6 +14,7 @@ import type {
   PendingHoursDigestNotification,
   ProjectReactivatedFromHoldNotification,
   SupportBillingDigestNotification,
+  SupportBundleLowBalanceNotification,
   TeamReportDataRequestEmail,
   ProjectTaskStatusEmail,
   UserInvitation,
@@ -176,6 +177,12 @@ export class RecordingNotificationSender implements NotificationSender {
   async sendSupportBillingDigest(notification: SupportBillingDigestNotification): Promise<void> {
     if (this.shouldFail || this.failFor.has(notification.recipientEmail)) throw new Error('proveedor de correo caído');
     this.supportBillingDigests.push(notification);
+  }
+
+  readonly supportBundleLowBalances: SupportBundleLowBalanceNotification[] = [];
+  async sendSupportBundleLowBalance(notification: SupportBundleLowBalanceNotification): Promise<void> {
+    if (this.shouldFail || this.failFor.has(notification.recipientEmail)) throw new Error('proveedor de correo caído');
+    this.supportBundleLowBalances.push(notification);
   }
 
   async sendTeamReportDataRequest(notification: TeamReportDataRequestEmail): Promise<void> {

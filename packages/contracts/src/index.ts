@@ -32,3 +32,4 @@ export * from './estimation/quotation-phase-capacity';
 export * from './estimation/quotation-reference-edt.contract';
 export * from './language/language.contract';
 export * from './export/kora-export.contract';
+export * from './integrations/vakter.contract';

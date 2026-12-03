@@ -10,6 +10,7 @@ import {
 import { SendMissingHoursRemindersUseCase } from '../application/use-cases/send-missing-hours-reminders.use-case';
 import { SendPendingHoursDigestUseCase } from '../application/use-cases/send-pending-hours-digest.use-case';
 import { SendSupportBillingDigestUseCase } from '../application/use-cases/send-support-billing-digest.use-case';
+import { SendSupportBundleAlertsUseCase } from '../application/use-cases/send-support-bundle-alerts.use-case';
 
 const CHILE_TIMEZONE = 'America/Santiago';
 
@@ -32,6 +33,7 @@ export class HourRemindersScheduler {
     private readonly missingHours: SendMissingHoursRemindersUseCase,
     private readonly pendingDigest: SendPendingHoursDigestUseCase,
     private readonly supportBillingDigest: SendSupportBillingDigestUseCase,
+    private readonly supportBundleAlerts: SendSupportBundleAlertsUseCase,
     @Inject(SCHEDULED_JOB_RUN_REGISTRY) private readonly runs: ScheduledJobRunRegistry,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(LOGGER) private readonly logger: Logger,
@@ -58,6 +60,16 @@ export class HourRemindersScheduler {
   sendSupportBillingDigest(): Promise<void> {
     return this.runOncePerDay('support_billing_digest', async (today) => {
       const result = await this.supportBillingDigest.execute({ today, dryRun: false, onlyOnLastBusinessDay: true });
+      const { preview: _preview, ...summary } = result.unwrap();
+      return summary;
+    });
+  }
+
+  /** A diario (las horas se aprueban cualquier día); cada bolsa se avisa una sola vez — ver el caso de uso. */
+  @Cron('0 9 * * *', { name: 'support-bundle-alerts', timeZone: CHILE_TIMEZONE })
+  sendSupportBundleAlerts(): Promise<void> {
+    return this.runOncePerDay('support_bundle_alerts', async (today) => {
+      const result = await this.supportBundleAlerts.execute({ today, dryRun: false });
       const { preview: _preview, ...summary } = result.unwrap();
       return summary;
     });

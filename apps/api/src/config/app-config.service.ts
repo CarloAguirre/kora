@@ -37,6 +37,11 @@ export interface ExportApiSettings {
   readonly apiKey: string | null;
 }
 
+export interface VakterApiSettings {
+  /** Clave que exige `/integrations/vakter/*` en `X-Api-Key`; `null` deja la integración cerrada. */
+  readonly apiKey: string | null;
+}
+
 export interface LanguageToolSettings {
   /** Servidor LanguageTool propio para la revisión gramatical; `null` la deshabilita. */
   readonly url: string | null;
@@ -177,6 +182,10 @@ export class AppConfigService {
 
   get exportApi(): ExportApiSettings {
     return { apiKey: this.config.get('EXPORT_API_KEY', { infer: true }) ?? null };
+  }
+
+  get vakterApi(): VakterApiSettings {
+    return { apiKey: this.config.get('VAKTER_API_KEY', { infer: true }) ?? null };
   }
 
   get hourReminders(): HourReminderSettings {

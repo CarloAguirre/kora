@@ -50,6 +50,7 @@ import { RemindersModule } from './modules/reminders/reminders.module';
 import { EstimationModule } from './modules/estimation/estimation.module';
 import { LanguageModule } from './modules/language/language.module';
 import { ExportModule } from './modules/export/export.module';
+import { VakterIntegrationModule } from './modules/integrations/vakter/vakter-integration.module';
 import { HealthController } from './shared/presentation/health.controller';
 import { JwtModule } from '@nestjs/jwt';
 
@@ -152,6 +153,7 @@ export class SharedModule {}
     EstimationModule,
     LanguageModule,
     ExportModule,
+    VakterIntegrationModule,
   ],
   controllers: [HealthController],
 })

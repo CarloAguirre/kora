@@ -10,6 +10,8 @@ import type {
   ProjectReactivatedFromHoldNotification,
   SupportBillingDigestItem,
   SupportBillingDigestNotification,
+  SupportBundleAlertRecipientRole,
+  SupportBundleLowBalanceNotification,
   TeamReportDataRequestEmail,
   ProjectTaskStatusEmail,
   UserInvitation,
@@ -35,6 +37,13 @@ const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const NAVY = '#122235';
 const MUTED = '#64748b';
 const BORDER = '#e5e7eb';
+
+/**
+ * Logo servido siempre desde producción, no desde `WEB_APP_URL`: en local y en
+ * ambientes de prueba esa URL es `localhost` o un host privado, y el cliente de
+ * correo (o el proxy de imágenes de Gmail) no puede descargarlo.
+ */
+const KORA_LOGO_URL = 'https://kora.kabeli.cl/images/kora-logo-pdf.png';
 
 /** Todo dato de usuario (nombres, motivos, nombres de proyecto) pasa por aquí antes de entrar al HTML. */
 export function escapeHtml(value: string): string {
@@ -105,7 +114,7 @@ function layout(input: LayoutInput): string {
           </tr>
           <tr>
             <td class="kora-px" style="padding:32px 40px 20px;">
-              <img src="${escapeHtml(input.webAppUrl)}/images/kora-logo-pdf.png" width="120" height="61" alt="Kora" style="display:block; border:0; outline:none;">
+              <img src="${KORA_LOGO_URL}" width="120" height="61" alt="Kora" style="display:block; border:0; outline:none;">
             </td>
           </tr>
           <tr>
@@ -686,6 +695,108 @@ export function renderSupportBillingDigest(input: SupportBillingDigestNotificati
         '',
         attachmentNote,
         `Ir a Facturación: ${url}`,
+      ],
+      AUTOMATIC_FOOTER,
+    ),
+  };
+}
+
+// ─────────────────────────── Bolsa de soporte por agotarse ───────────────────────────
+
+const DANGER = '#b91c1c';
+
+const BUNDLE_ROLE_LABELS: Record<SupportBundleAlertRecipientRole, string> = {
+  admin: 'administrador de Kora',
+  commercial: 'responsable comercial del cliente',
+  leader: 'líder del contrato',
+};
+
+/** "a, b y c". */
+function joinWithY(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+}
+
+/** Barra de consumo en tablas (Outlook no respeta `div` con ancho). */
+function usageBar(percent: number, color: string): string {
+  const filled = Math.min(Math.max(Math.round(percent), 0), 100);
+  const rest = 100 - filled;
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 6px; border-collapse:separate; border-radius:6px; overflow:hidden;"><tr>` +
+    `<td width="${filled}%" style="height:10px; line-height:10px; font-size:0; background-color:${color};">&nbsp;</td>` +
+    (rest > 0 ? `<td width="${rest}%" style="height:10px; line-height:10px; font-size:0; background-color:${BORDER};">&nbsp;</td>` : '') +
+    `</tr></table>`
+  );
+}
+
+export function renderSupportBundleLowBalance(input: SupportBundleLowBalanceNotification, webAppUrl: string): RenderedEmail {
+  const exhausted = input.remainingHours <= 0;
+  const percent = `${input.usedPercent}%`;
+  const subject = exhausted
+    ? `Kora: la bolsa de soporte de ${input.clientName} se agotó (${percent})`
+    : `Kora: la bolsa de soporte de ${input.clientName} va en ${percent} — quedan ${formatHours(input.remainingHours)}`;
+  const url = `${webAppUrl}/soporte/${encodeURIComponent(input.planPath)}`;
+  const color = exhausted ? DANGER : WARNING;
+
+  const intro = (client: string, plan: string, pct: string, balance: string) =>
+    exhausted
+      ? `La bolsa de soporte ${plan} de ${client} ya consumió el ${pct} de sus horas: ${balance}.`
+      : `La bolsa de soporte ${plan} de ${client} lleva consumido el ${pct} de sus horas: ${balance}.`;
+  const balanceText = exhausted
+    ? input.remainingHours < 0
+      ? `se pasó en ${formatHours(-input.remainingHours)} de las ${formatHours(input.contractedHours)} contratadas`
+      : `no le quedan horas de las ${formatHours(input.contractedHours)} contratadas`
+    : `quedan ${formatHours(input.remainingHours)} de ${formatHours(input.contractedHours)}`;
+
+  const extraHour = input.extraHourValue > 0 ? formatMoney(input.extraHourValue, input.currency) : null;
+  const rows: Array<readonly [string, string]> = [
+    ['Cliente', input.clientName],
+    ['Contrato', input.planName],
+    ['HH contratadas', formatHours(input.contractedHours)],
+    ['HH consumidas', `${formatHours(input.usedHours)} (${percent})`],
+    [exhausted ? 'HH sobre la bolsa' : 'HH disponibles', formatHours(Math.abs(input.remainingHours))],
+    ...(input.endDate ? [['Vigente hasta', formatShortDate(input.endDate)] as const] : []),
+    ...(extraHour ? [['Valor HH extra', extraHour] as const] : []),
+  ];
+  const advice = exhausted
+    ? `Coordina con el cliente la renovación o ampliación de la bolsa${extraHour ? `: mientras tanto, las horas que pasen de la bolsa se cobran como HH extra a ${extraHour}` : ''}.`
+    : `Es buen momento para coordinar con el cliente la renovación o ampliación de la bolsa, antes de que se agote${extraHour ? `: las horas que pasen de la bolsa se cobran como HH extra a ${extraHour}` : ''}.`;
+  const why = `Te llega este aviso como ${joinWithY(input.recipientRoles.map((role) => BUNDLE_ROLE_LABELS[role]))}.`;
+  const strong = (value: string) => `<strong style="color:${NAVY};">${escapeHtml(value)}</strong>`;
+
+  return {
+    subject,
+    html: layout({
+      webAppUrl,
+      subject,
+      firstName: input.recipientFirstName,
+      paragraphs: [
+        intro(
+          strong(input.clientName),
+          strong(input.planName),
+          `<strong style="color:${color};">${escapeHtml(percent)}</strong>`,
+          escapeHtml(balanceText),
+        ),
+        usageBar(input.usedPercent, color),
+        detailTable(rows),
+        escapeHtml(advice),
+        `<span style="font-size:13px;">${escapeHtml(why)}</span>`,
+      ],
+      action: { label: 'Ver contrato', url },
+      footer: AUTOMATIC_FOOTER,
+    }),
+    text: plainText(
+      input.recipientFirstName,
+      [
+        intro(input.clientName, input.planName, percent, balanceText),
+        '',
+        ...rows.map(([label, value]) => `${label}: ${value}`),
+        '',
+        advice,
+        '',
+        `Ver contrato: ${url}`,
+        '',
+        why,
       ],
       AUTOMATIC_FOOTER,
     ),

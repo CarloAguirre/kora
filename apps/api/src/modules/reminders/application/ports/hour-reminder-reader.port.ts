@@ -72,6 +72,23 @@ export interface HourReminderReader {
 
   /** Usuarios activos de rol admin o PMO (`roles.is_admin_tier`) — destinatarios del resumen de soportes por cobrar. */
   findActiveAdminTierUsers(): Promise<ReminderRecipient[]>;
+
+  /**
+   * Quiénes responden por un contrato de soporte, para el aviso de bolsa por
+   * agotarse. Solo ids: que sigan activos lo filtra `findActiveUsersByIds`.
+   */
+  findSupportPlanStakeholders(planId: string): Promise<SupportPlanStakeholders>;
+}
+
+export interface SupportPlanStakeholders {
+  /**
+   * Líder del contrato (`support_plans.leader_user_id`), del proyecto
+   * contenedor de soporte y de los proyectos que cubre — el del contrato casi
+   * nunca está cargado; el del contenedor es quien gestiona los tickets.
+   */
+  readonly leaderUserIds: readonly string[];
+  /** Responsable comercial del cliente (`clients.commercial_manager_user_id`). */
+  readonly commercialUserIds: readonly string[];
 }
 
 export const HOUR_REMINDER_READER = Symbol('HourReminderReader');

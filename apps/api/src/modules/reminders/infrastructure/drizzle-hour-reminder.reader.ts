@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, between, eq, inArray, isNull, min, sql } from 'drizzle-orm';
 import {
+  clients,
   holidays,
   hourEntries,
   permissions,
@@ -8,6 +9,8 @@ import {
   projectTeams,
   rolePermissions,
   roles,
+  supportPlanProjects,
+  supportPlans,
   teamMembers,
   teams,
   ticketHhRequests,
@@ -22,6 +25,7 @@ import type {
   HoursRegistrant,
   PendingHourEntryRow,
   ReminderRecipient,
+  SupportPlanStakeholders,
 } from '../application/ports/hour-reminder-reader.port';
 
 const isActiveUser = and(eq(users.status, 'active'), isNull(users.deletedAt));
@@ -195,6 +199,32 @@ export class DrizzleHourReminderReader implements HourReminderReader {
       .innerJoin(roles, eq(roles.id, users.roleId))
       .where(and(eq(roles.isAdminTier, true), isActiveUser));
     return rows.map(toRecipient);
+  }
+
+  async findSupportPlanStakeholders(planId: string): Promise<SupportPlanStakeholders> {
+    const [plan] = await this.db
+      .select({
+        planLeaderUserId: supportPlans.leaderUserId,
+        containerLeaderUserId: projects.leaderUserId,
+        commercialUserId: clients.commercialManagerUserId,
+      })
+      .from(supportPlans)
+      .innerJoin(clients, eq(clients.id, supportPlans.clientId))
+      .leftJoin(projects, eq(projects.id, supportPlans.projectId))
+      .where(eq(supportPlans.id, planId));
+    if (!plan) return { leaderUserIds: [], commercialUserIds: [] };
+
+    const covered = await this.db
+      .select({ leaderUserId: projects.leaderUserId })
+      .from(supportPlanProjects)
+      .innerJoin(projects, eq(projects.id, supportPlanProjects.developmentProjectId))
+      .where(and(eq(supportPlanProjects.planId, planId), isNull(projects.deletedAt)));
+
+    const leaders = [plan.planLeaderUserId, plan.containerLeaderUserId, ...covered.map((row) => row.leaderUserId)];
+    return {
+      leaderUserIds: [...new Set(leaders.filter((id): id is string => id !== null))],
+      commercialUserIds: plan.commercialUserId ? [plan.commercialUserId] : [],
+    };
   }
 }
 

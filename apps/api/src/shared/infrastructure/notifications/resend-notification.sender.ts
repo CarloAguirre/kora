@@ -12,6 +12,7 @@ import type {
   ProjectPaymentMilestoneReadyNotification,
   ProjectReactivatedFromHoldNotification,
   SupportBillingDigestNotification,
+  SupportBundleLowBalanceNotification,
   TeamReportDataRequestEmail,
   ProjectTaskStatusEmail,
   UserInvitation,
@@ -26,6 +27,7 @@ import {
   renderProjectPaymentMilestoneReady,
   renderProjectReactivatedFromHold,
   renderSupportBillingDigest,
+  renderSupportBundleLowBalance,
   renderTeamReportDataRequest,
   renderProjectTaskStatus,
   renderUserInvitation,
@@ -131,6 +133,14 @@ export class ResendNotificationSender implements NotificationSender {
       notification.recipientEmail,
       renderSupportBillingDigest(notification, this.settings.webAppUrl),
       [workbook],
+    );
+  }
+
+  sendSupportBundleLowBalance(notification: SupportBundleLowBalanceNotification): Promise<void> {
+    return this.deliver(
+      'support_bundle_low_balance',
+      notification.recipientEmail,
+      renderSupportBundleLowBalance(notification, this.settings.webAppUrl),
     );
   }
 

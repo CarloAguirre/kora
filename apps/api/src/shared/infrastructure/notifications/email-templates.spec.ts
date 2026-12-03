@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SupportBillingDigestItem } from '../../application/ports/notification.port';
-import { renderSupportBillingDigest } from './email-templates';
+import type { SupportBillingDigestItem, SupportBundleLowBalanceNotification } from '../../application/ports/notification.port';
+import { renderSupportBillingDigest, renderSupportBundleLowBalance } from './email-templates';
 import { supportBillingDigestItem as item } from './support-billing-digest-item.fixture';
 
 const WEB = 'https://kora.example.cl';
@@ -67,5 +67,55 @@ describe('renderSupportBillingDigest', () => {
 
     expect(email.html).toContain('&lt;b&gt;Acme&lt;/b&gt;');
     expect(email.html).not.toContain('<b>Acme</b>');
+  });
+});
+
+describe('renderSupportBundleLowBalance', () => {
+  const base: SupportBundleLowBalanceNotification = {
+    recipientEmail: 'ana@kabeli.cl',
+    recipientFirstName: 'Ana',
+    recipientRoles: ['commercial', 'admin'],
+    planPath: 'soporte-pucv-2',
+    clientName: 'PUCV',
+    planName: 'Soporte PUCV',
+    contractedHours: 192,
+    usedHours: 160.5,
+    remainingHours: 31.5,
+    usedPercent: 83,
+    endDate: '2026-12-31',
+    extraHourValue: 1.2,
+    currency: 'UF',
+  };
+
+  it('dice cuánto se consumió y cuánto queda, con enlace al contrato', () => {
+    const email = renderSupportBundleLowBalance(base, WEB);
+
+    expect(email.subject).toBe('Kora: la bolsa de soporte de PUCV va en 83% — quedan 31,5h');
+    expect(email.text).toContain('La bolsa de soporte Soporte PUCV de PUCV lleva consumido el 83% de sus horas: quedan 31,5h de 192h.');
+    expect(email.text).toContain('HH disponibles: 31,5h');
+    expect(email.text).toContain('Vigente hasta: 31/12/2026');
+    expect(email.text).toContain('se cobran como HH extra a 1.20 UF');
+    expect(email.text).toContain('Te llega este aviso como responsable comercial del cliente y administrador de Kora.');
+    expect(email.html).toContain(`href="${WEB}/soporte/soporte-pucv-2"`);
+  });
+
+  it('una bolsa ya pasada se informa como agotada, con las HH de más', () => {
+    const email = renderSupportBundleLowBalance(
+      { ...base, usedHours: 200, remainingHours: -8, usedPercent: 104, recipientRoles: ['leader'], endDate: null, extraHourValue: 0 },
+      WEB,
+    );
+
+    expect(email.subject).toBe('Kora: la bolsa de soporte de PUCV se agotó (104%)');
+    expect(email.text).toContain('ya consumió el 104% de sus horas: se pasó en 8h de las 192h contratadas.');
+    expect(email.text).toContain('HH sobre la bolsa: 8h');
+    expect(email.text).not.toContain('Vigente hasta');
+    expect(email.text).not.toContain('HH extra a');
+    expect(email.text).toContain('como líder del contrato.');
+  });
+
+  it('escapa los nombres que vienen de la BD', () => {
+    const email = renderSupportBundleLowBalance({ ...base, clientName: '<b>Acme</b>' }, WEB);
+    expect(email.html).not.toContain('<b>Acme</b>');
+    expect(email.html).toContain('&lt;b&gt;Acme&lt;/b&gt;');
   });
 });

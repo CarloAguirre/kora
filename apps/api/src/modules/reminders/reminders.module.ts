@@ -10,6 +10,7 @@ import { GetLeaderRemindersUseCase } from './application/use-cases/get-leader-re
 import { SendMissingHoursRemindersUseCase } from './application/use-cases/send-missing-hours-reminders.use-case';
 import { SendPendingHoursDigestUseCase } from './application/use-cases/send-pending-hours-digest.use-case';
 import { SendSupportBillingDigestUseCase } from './application/use-cases/send-support-billing-digest.use-case';
+import { SendSupportBundleAlertsUseCase } from './application/use-cases/send-support-bundle-alerts.use-case';
 import { DrizzleHourReminderReader } from './infrastructure/drizzle-hour-reminder.reader';
 import { DrizzleLedProjectReader } from './infrastructure/drizzle-led-project.reader';
 import { DrizzleScheduledJobRunRegistry } from './infrastructure/drizzle-scheduled-job-run.registry';
@@ -25,6 +26,8 @@ import { MyRemindersController } from './presentation/my-reminders.controller';
  *
  * - 09:00 del último día hábil del mes: a admin/PMO, los soportes activos por
  *   cobrar con las HH del mes.
+ * - 09:00 diario: bolsas de soporte que llegaron al 80% de consumo, una vez
+ *   por bolsa, a admin/PMO, al comercial del cliente y a los líderes.
  *
  * Y los mismos recordatorios en vivo para la campanita del líder
  * (`GET /reminders/me`), más los datos de proyecto que tiene por completar.
@@ -38,6 +41,7 @@ import { MyRemindersController } from './presentation/my-reminders.controller';
     SendMissingHoursRemindersUseCase,
     SendPendingHoursDigestUseCase,
     SendSupportBillingDigestUseCase,
+    SendSupportBundleAlertsUseCase,
     GetLeaderRemindersUseCase,
     HourRemindersScheduler,
     { provide: HOUR_REMINDER_READER, useClass: DrizzleHourReminderReader },

@@ -31,6 +31,7 @@ function fakeReader(input: { registrants: HoursRegistrant[]; daily?: DailyHours[
     findTeamLeaderIdsForMember: async () => [],
     findActiveUsersByIds: async () => [],
     findActiveAdminTierUsers: async () => [],
+    findSupportPlanStakeholders: async () => ({ leaderUserIds: [], commercialUserIds: [] }),
   };
 }
 
