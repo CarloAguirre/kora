@@ -17,6 +17,13 @@ export interface CurrentBillingStatus {
    * (`SupportBillingCalculation.hoursBilled`). Ausente en el resto de los estados.
    */
   readonly hoursBilled?: number | null;
+  /**
+   * Solo cuando el estado sale de facturas ya registradas: el `periodKey` de
+   * esas facturas. En un `monthly` es el del ciclo vigente, que no siempre
+   * calza con el mes calendario de hoy — quien necesite las facturas tiene
+   * que buscarlas por este período, no por el mes actual.
+   */
+  readonly invoicePeriodKey?: string;
 }
 
 /**
@@ -41,12 +48,12 @@ export class SupportPlanCurrentBillingResolver {
     if (!calculation) {
       /** Sin monto nuevo no significa "sin movimiento": una bolsa cuyo excedente ya se facturó este mes calcula 0, pero su factura del mes existe y debe seguir viéndose. */
       const invoicedThisMonth = await this.invoices.listByPlanAndPeriod(plan.id, periodKeyOf(now));
-      return statusFromInvoices(invoicedThisMonth) ?? { billingStatus: null, amountUf: 0, pendingAmountUf: 0 };
+      return statusFromInvoices(invoicedThisMonth, periodKeyOf(now)) ?? { billingStatus: null, amountUf: 0, pendingAmountUf: 0 };
     }
 
     const existing = await this.invoices.listByPlanAndPeriod(plan.id, calculation.periodKey);
     return (
-      statusFromInvoices(existing) ?? {
+      statusFromInvoices(existing, calculation.periodKey) ?? {
         billingStatus: 'to_invoice',
         amountUf: calculation.amountUf,
         pendingAmountUf: 0,
@@ -56,9 +63,11 @@ export class SupportPlanCurrentBillingResolver {
   }
 }
 
-function statusFromInvoices(invoices: readonly SupportInvoiceRecord[]): CurrentBillingStatus | null {
+function statusFromInvoices(invoices: readonly SupportInvoiceRecord[], periodKey: string): CurrentBillingStatus | null {
   const billing = periodBillingOf(invoices);
-  return billing ? { billingStatus: billing.status, amountUf: billing.totalAmountUf, pendingAmountUf: billing.pendingAmountUf } : null;
+  return billing
+    ? { billingStatus: billing.status, amountUf: billing.totalAmountUf, pendingAmountUf: billing.pendingAmountUf, invoicePeriodKey: periodKey }
+    : null;
 }
 
 function periodKeyOf(date: Date): string {

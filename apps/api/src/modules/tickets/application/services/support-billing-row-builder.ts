@@ -151,7 +151,9 @@ export class SupportBillingRowBuilder {
 
 function currentPeriodCell(current: CurrentBillingStatus, planInvoices: readonly SupportInvoiceRecord[], now: Date): BillingCell {
   if (current.billingStatus === 'invoiced' || current.billingStatus === 'partially_invoiced') {
-    const invoices = planInvoices.filter((item) => item.periodKey === periodKeyOf(now));
+    // Las facturas que dieron el estado: en un `monthly` son las del ciclo vigente, que puede tener otro `periodKey` que el mes de hoy.
+    const invoicePeriodKey = current.invoicePeriodKey ?? periodKeyOf(now);
+    const invoices = planInvoices.filter((item) => item.periodKey === invoicePeriodKey);
     return {
       amountUf: current.amountUf,
       pendingAmountUf: current.pendingAmountUf,

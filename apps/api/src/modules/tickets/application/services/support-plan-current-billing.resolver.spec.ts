@@ -40,7 +40,7 @@ describe('SupportPlanCurrentBillingResolver', () => {
       { planId: 'plan-1', periodKey: '2026-09', amountUf: 9.6 },
     ]);
 
-    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 9.6, pendingAmountUf: 0 });
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 9.6, pendingAmountUf: 0, invoicePeriodKey: '2026-09' });
   });
 
   it('con el total dividido en varias facturas, muestra la suma de todas', async () => {
@@ -49,7 +49,7 @@ describe('SupportPlanCurrentBillingResolver', () => {
       { planId: 'plan-1', periodKey: '2026-09', amountUf: 34.81 },
     ]);
 
-    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 134.81, pendingAmountUf: 0 });
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 134.81, pendingAmountUf: 0, invoicePeriodKey: '2026-09' });
   });
 
   it('con facturas que no alcanzan el total esperado, queda facturado parcial con el saldo pendiente', async () => {
@@ -57,18 +57,26 @@ describe('SupportPlanCurrentBillingResolver', () => {
       { planId: 'plan-1', periodKey: '2026-09', amountUf: 100, targetAmountUf: 134.81 },
     ]);
 
-    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'partially_invoiced', amountUf: 134.81, pendingAmountUf: 34.81 });
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'partially_invoiced', amountUf: 134.81, pendingAmountUf: 34.81, invoicePeriodKey: '2026-09' });
   });
 
   it('sigue mostrando "facturado" cuando el excedente de la bolsa ya se facturó entero este mes (cálculo en 0)', async () => {
     const resolver = buildResolver(null, [{ planId: 'plan-1', periodKey: '2026-09', amountUf: 9.6 }]);
 
-    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 9.6, pendingAmountUf: 0 });
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 9.6, pendingAmountUf: 0, invoicePeriodKey: '2026-09' });
   });
 
   it('queda sin movimiento cuando no hay nada que facturar ni factura del mes', async () => {
     const resolver = buildResolver(null, [{ planId: 'plan-1', periodKey: '2026-08', amountUf: 9.6 }]);
 
     expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: null, amountUf: 0, pendingAmountUf: 0 });
+  });
+
+  it('informa el período de las facturas cuando el ciclo mensual no calza con el mes calendario', async () => {
+    const resolver = buildResolver({ amountUf: 8, hoursBilled: null, periodKey: '2026-08', monthlyPeriodId: 'period-1' }, [
+      { planId: 'plan-1', periodKey: '2026-08', amountUf: 8 },
+    ]);
+
+    expect(await resolver.resolve(PLAN, [], TODAY)).toEqual({ billingStatus: 'invoiced', amountUf: 8, pendingAmountUf: 0, invoicePeriodKey: '2026-08' });
   });
 });
