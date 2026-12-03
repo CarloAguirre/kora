@@ -52,6 +52,7 @@ import { ProjectInvoiceDocumentsController } from './presentation/project-invoic
 import { ProjectPaymentReceiptsController } from './presentation/project-payment-receipts.controller';
 import { AttachProjectPaymentReceiptUseCase, GetProjectPaymentReceiptUseCase } from './application/use-cases/project-payment-receipt.use-cases';
 import { MarkProjectPaymentMilestonePaidUseCase } from './application/use-cases/mark-project-payment-milestone-paid.use-case';
+import { VoidProjectPaymentMilestoneInvoiceUseCase } from './application/use-cases/void-project-payment-milestone-invoice.use-case';
 import { GetProjectBillingSettingsUseCase } from './application/use-cases/get-project-billing-settings.use-case';
 import { UpdateProjectBillingSettingsUseCase } from './application/use-cases/update-project-billing-settings.use-case';
 import { ResolveProjectManagementApprovalUseCase } from './application/use-cases/resolve-project-management-approval.use-case';
@@ -147,6 +148,7 @@ import { DrizzleSupportContractStatusReader } from './infrastructure/services/dr
     AttachProjectPaymentReceiptUseCase,
     GetProjectPaymentReceiptUseCase,
     MarkProjectPaymentMilestonePaidUseCase,
+    VoidProjectPaymentMilestoneInvoiceUseCase,
     GetProjectBillingSettingsUseCase,
     UpdateProjectBillingSettingsUseCase,
     ResolveProjectManagementApprovalUseCase,

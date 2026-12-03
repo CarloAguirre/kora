@@ -226,6 +226,10 @@ export const projectsApi = {
     }
     return api.patch<void>(`/projects/${projectId}/payment-milestones/${milestoneId}/paid`, input);
   },
+  /** "Borrar factura": el tramo vuelve a "Por facturar" (o "Pendiente" si se facturó antes de su hito). */
+  voidPaymentMilestoneInvoice(projectId: string, milestoneId: string): Promise<void> {
+    return api.delete<void>(`/projects/${projectId}/payment-milestones/${milestoneId}/invoice`);
+  },
   paymentReceipt(projectId: string, milestoneId: string): Promise<Blob> {
     return api.getBlob(`/projects/${projectId}/payment-milestones/${milestoneId}/payment-receipt`);
   },

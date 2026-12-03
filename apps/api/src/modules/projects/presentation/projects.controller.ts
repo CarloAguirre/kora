@@ -101,6 +101,7 @@ import { UpdateProjectPaymentMilestoneUseCase } from '../application/use-cases/u
 import { DeleteProjectPaymentMilestoneUseCase } from '../application/use-cases/delete-project-payment-milestone.use-case';
 import { IssueProjectPaymentMilestoneInvoiceUseCase } from '../application/use-cases/issue-project-payment-milestone-invoice.use-case';
 import { MarkProjectPaymentMilestonePaidUseCase } from '../application/use-cases/mark-project-payment-milestone-paid.use-case';
+import { VoidProjectPaymentMilestoneInvoiceUseCase } from '../application/use-cases/void-project-payment-milestone-invoice.use-case';
 import { GetProjectBillingSettingsUseCase } from '../application/use-cases/get-project-billing-settings.use-case';
 import { UpdateProjectBillingSettingsUseCase } from '../application/use-cases/update-project-billing-settings.use-case';
 import { ResolveProjectManagementApprovalUseCase } from '../application/use-cases/resolve-project-management-approval.use-case';
@@ -156,6 +157,7 @@ export class ProjectsController {
     private readonly deletePaymentMilestone: DeleteProjectPaymentMilestoneUseCase,
     private readonly issuePaymentMilestoneInvoice: IssueProjectPaymentMilestoneInvoiceUseCase,
     private readonly markPaymentMilestonePaid: MarkProjectPaymentMilestonePaidUseCase,
+    private readonly voidPaymentMilestoneInvoice: VoidProjectPaymentMilestoneInvoiceUseCase,
     private readonly getBillingSettings: GetProjectBillingSettingsUseCase,
     private readonly updateBillingSettings: UpdateProjectBillingSettingsUseCase,
     private readonly resolveManagementApproval: ResolveProjectManagementApprovalUseCase,
@@ -879,6 +881,20 @@ export class ProjectsController {
   ): Promise<void> {
     unwrapOrThrow(
       await this.issuePaymentMilestoneInvoice.execute({ milestoneId, data: body, actor: toActorContext(actor) }),
+    );
+  }
+
+  /** "Borrar factura" — solo tramos facturados sin pagar; ver `VoidProjectPaymentMilestoneInvoiceUseCase`. */
+  @Delete(':id/payment-milestones/:milestoneId/invoice')
+  @RequirePermissions('billing:manage')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async voidProjectPaymentMilestoneInvoice(
+    @Param('id') id: string,
+    @Param('milestoneId') milestoneId: string,
+    @CurrentUser() actor: RequestUser,
+  ): Promise<void> {
+    unwrapOrThrow(
+      await this.voidPaymentMilestoneInvoice.execute({ projectId: id, milestoneId, actor: toActorContext(actor) }),
     );
   }
 

@@ -91,6 +91,28 @@ describe('Facturacion > Proyectos: documentos en la tabla', () => {
     expect(screen.queryByRole('button', { name: 'Subir documento' })).not.toBeInTheDocument();
   });
 
+  it('borra la factura de un tramo facturado tras confirmar', async () => {
+    const voidInvoice = vi.spyOn(projectsApi, 'voidPaymentMilestoneInvoice').mockResolvedValue(undefined);
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar factura de Inicio (50%)' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('folio 4444');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Borrar factura' }));
+    await waitFor(() => expect(voidInvoice).toHaveBeenCalledWith('project-1', 'milestone-1'));
+  });
+
+  it('no ofrece borrar la factura de un tramo pagado', () => {
+    entries = [{ ...row, status: 'pagado', hasAttachment: true }];
+    show();
+    expect(screen.queryByRole('button', { name: /Borrar factura/ })).not.toBeInTheDocument();
+  });
+
+  it('no ofrece borrar la factura sin permiso de Finanzas', () => {
+    canManage = false;
+    show();
+    expect(screen.queryByRole('button', { name: /Borrar factura/ })).not.toBeInTheDocument();
+  });
+
   it('conserva el PDF a traves del formulario y la mutacion al registrar un tramo pendiente', async () => {
     entries = [{ ...row, status: 'por_facturar', folio: null, issuedAt: null }];
     const issue = vi.spyOn(projectsApi, 'issuePaymentMilestoneInvoice').mockResolvedValue(undefined);

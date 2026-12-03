@@ -519,6 +519,19 @@ export function useMarkProjectPaymentMilestonePaid() {
   });
 }
 
+export function useVoidProjectPaymentMilestoneInvoice() {
+  const invalidate = useInvalidateProjects();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, milestoneId }: { projectId: string; milestoneId: string }) =>
+      projectsApi.voidPaymentMilestoneInvoice(projectId, milestoneId),
+    onSuccess: () => {
+      invalidate();
+      return queryClient.invalidateQueries({ queryKey: ['billing'] });
+    },
+  });
+}
+
 export function useUploadProjectInvoiceAttachment() {
   const invalidate = useInvalidateProjects();
   const queryClient = useQueryClient();

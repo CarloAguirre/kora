@@ -4,15 +4,17 @@ import {
   useMarkProjectPaymentMilestonePaid,
   useProjectDetail,
   useUpdateProjectPaymentMilestone,
+  useVoidProjectPaymentMilestoneInvoice,
 } from "@/modules/projects/api/projects.queries";
 import { EditProjectMilestoneDialog } from "@/modules/projects/components/EditProjectMilestoneDialog";
 import { IssueProjectMilestoneInvoiceDialog } from "@/modules/projects/components/IssueProjectMilestoneInvoiceDialog";
 import { ProjectInvoiceDocumentButton } from "@/modules/projects/components/ProjectInvoiceDocumentButton";
 import { ProjectPaymentReceiptButton } from "@/modules/projects/components/ProjectPaymentReceiptButton";
 import { MarkProjectMilestonePaidDialog } from "@/modules/projects/components/MarkProjectMilestonePaidDialog";
-import { PencilIcon } from "@/shared/components/icons/Icons";
+import { PencilIcon, TrashIcon } from "@/shared/components/icons/Icons";
 import { Badge, type BadgeTone } from "@/shared/components/ui/Badge";
 import { Button } from "@/shared/components/ui/Button";
+import { ConfirmActionDialog } from "@/shared/components/ui/ConfirmActionDialog";
 import {
   DataTable,
   type Column,
@@ -113,7 +115,7 @@ const SORT_VALUE: Record<SortField, (entry: BillingLedgerEntry) => SortValue> =
   };
 
 type DialogState = {
-  kind: "issue-milestone" | "pay-milestone" | "edit-milestone";
+  kind: "issue-milestone" | "pay-milestone" | "edit-milestone" | "void-invoice";
   entry: BillingLedgerEntry;
 } | null;
 
@@ -147,6 +149,7 @@ export function ProjectsBillingSection() {
   const issueMilestoneInvoice = useIssueProjectPaymentMilestoneInvoice();
   const markMilestonePaid = useMarkProjectPaymentMilestonePaid();
   const updateMilestone = useUpdateProjectPaymentMilestone();
+  const voidInvoice = useVoidProjectPaymentMilestoneInvoice();
 
   const canManageBilling = can("projects:manage");
 
@@ -264,6 +267,20 @@ export function ProjectsBillingSection() {
     toast.success("Se guardó el tramo de pago.");
   };
 
+  const onVoidInvoice = async () => {
+    if (dialog?.kind !== "void-invoice" || !dialog.entry.projectId) return;
+    await voidInvoice.mutateAsync({
+      projectId: dialog.entry.projectId,
+      milestoneId: dialog.entry.referenceId as string,
+    });
+    await queryClient.invalidateQueries({ queryKey: billingKeys.ledger() });
+    toast.success(
+      dialog.entry.folio
+        ? `Se borró la factura folio ${dialog.entry.folio}.`
+        : "Se borró la factura.",
+    );
+  };
+
   const invoiceDialogIsFirstMilestone = useMemo(() => {
     if (dialog?.kind !== "issue-milestone" || !milestoneProject) return false;
     if (milestoneProject.salesStage !== "approved") return false;
@@ -308,6 +325,19 @@ export function ProjectsBillingSection() {
           <PencilIcon size={16} />
         </Button>
       )}
+      {/* Solo facturas sin pagar: una pagada se corrige primero desde Editar. */}
+      {can("billing:manage") &&
+        (entry.status === "facturado" || entry.status === "atrasado") && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setDialog({ kind: "void-invoice", entry })}
+            aria-label={`Borrar factura de ${tramoLabel(entry)}`}
+            title="Borrar factura"
+          >
+            <TrashIcon size={16} />
+          </Button>
+        )}
       {renderStatusAction(entry)}
     </div>
   );
@@ -581,6 +611,21 @@ export function ProjectsBillingSection() {
         }
         onClose={closeDialog}
         onConfirm={onMarkMilestonePaid}
+      />
+
+      <ConfirmActionDialog
+        open={dialog?.kind === "void-invoice"}
+        title="Borrar factura"
+        description={
+          dialog?.kind === "void-invoice"
+            ? `Se borrará la factura${dialog.entry.folio ? ` folio ${dialog.entry.folio}` : ""} de ${projectLabel(dialog.entry)} · ${tramoLabel(dialog.entry)} (${formatAmount(dialog.entry)})${dialog.entry.hasAttachment ? ", junto con su PDF" : ""}. El tramo vuelve a quedar por facturar para registrarlo de nuevo.`
+            : ""
+        }
+        warning="Kora no emite la factura: anula también el documento en el sistema de facturación."
+        confirmLabel="Borrar factura"
+        destructive
+        onConfirm={onVoidInvoice}
+        onClose={closeDialog}
       />
 
       <ProjectMilestoneDetailPanel
