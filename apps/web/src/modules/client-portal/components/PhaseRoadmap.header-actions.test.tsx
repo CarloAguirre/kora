@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { PhaseRoadmap } from './PhaseRoadmap';
 import styles from './PhaseRoadmap.module.css';
@@ -14,6 +14,15 @@ const roadmapCssSourcePath = [
 ].find((path) => existsSync(path));
 if (!roadmapCssSourcePath) throw new Error('No se encontró PhaseRoadmap.module.css para el test.');
 const roadmapCssSource = readFileSync(roadmapCssSourcePath, 'utf8');
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 10, 12));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const phaseRoadmap: ProjectPhaseRoadmap = {
   phaseCount: 1,

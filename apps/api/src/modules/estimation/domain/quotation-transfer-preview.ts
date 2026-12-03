@@ -1,5 +1,6 @@
-import type {
-  QuotationOperationalSnapshot, QuotationTransferPreview, QuotationVersion,
+import {
+  quotationPhaseZeroHasChanged,
+  type QuotationOperationalSnapshot, type QuotationTransferPreview, type QuotationVersion,
 } from '@kora/contracts';
 import { calculateQuotation } from './quotation-math';
 import { reconcileQuotationEdt } from './quotation-edt-reconciliation';
@@ -60,6 +61,10 @@ export function buildQuotationTransferPreview(
   if (version.status !== 'approved') findings.push({
     code: 'VERSION_NOT_APPROVED', severity: 'blocker',
     message: 'Solo una versión aprobada por el cliente podría transferirse en R3.',
+  });
+  if (quotationPhaseZeroHasChanged(version.draft.phaseZeroBillableHours, project.usedHours)) findings.push({
+    code: 'PHASE_ZERO_HOURS_CHANGED', severity: 'blocker',
+    message: 'Las HH aprobadas de levantamiento cambiaron desde el último guardado o aprobación comercial. Actualiza y guarda el borrador, o crea una nueva versión para aprobación.',
   });
   if (version.origin === 'ai' && version.aiReviewStatus !== 'accepted') findings.push({
     code: 'AI_NOT_REVIEWED', severity: 'blocker',

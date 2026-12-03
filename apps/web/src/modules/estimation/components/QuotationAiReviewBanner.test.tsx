@@ -24,6 +24,15 @@ const requiredClass = (name: string, className?: string): string => {
 };
 
 describe('Revisión IA · estados fieles al prototipo', () => {
+  it('explica que Usar tal cual no equivale a aprobación comercial', () => {
+    renderBanner();
+    const help = screen.getByRole('button', { name: 'Ayuda: Aceptar propuesta IA' });
+    fireEvent.focus(help);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No aprueba al cliente');
+    expect(callbacks.onAccept).not.toHaveBeenCalled();
+  });
+
+
   it('utiliza las variantes nativas de Button para editar y aceptar', () => {
     renderBanner();
     expect(screen.getByRole('button', { name: 'Ajustar antes de aceptar' }))

@@ -5,7 +5,12 @@ import { Button } from '@/shared/components/ui/Button';
 import { useConfirmAction } from '@/shared/components/ui/useConfirmAction';
 import { quotationTeamColor } from './quotation-team-colors';
 import { QuotationGroupHoursInput } from './QuotationGroupHoursInput';
+import { QuotationNumericInput } from './QuotationNumericInput';
 import { QuotationWeekInput } from './QuotationWeekInput';
+import { QuotationPhaseNameInput } from './QuotationPhaseNameInput';
+import { QuotationTaskDescriptionInput } from './QuotationTaskDescriptionInput';
+import { QuotationHelpLabel } from './QuotationHelpTooltip';
+import { quotationRoadmapWeekOffset, quotationRoadmapWeekTicks } from './quotation-roadmap-weeks';
 import { downloadQuotationTaskTemplate } from '../lib/quotation-task-excel';
 import styles from './QuotationPhaseWorkspace.module.css';
 
@@ -135,7 +140,7 @@ export function QuotationPhaseWorkspace({
   onEditPhase, onAddPhase, onRemovePhase,
   onEditTaskHours, onEditTaskFixed, onEditTaskTeam, onEditGroupHours,
   onEditStage, onOpenRoleMapping,
-  onAddTask, onDeleteTask, onEditTaskName,
+  onAddTask, onDeleteTask, onEditTaskName, onEditTaskDescription,
   onImportTaskExcel, onRemoveCommercialPhase,
 }: {
   phases: readonly Phase[];
@@ -159,6 +164,7 @@ export function QuotationPhaseWorkspace({
   onAddTask?: (stageCode: string) => void;
   onDeleteTask?: (wbs: string) => void;
   onEditTaskName?: (wbs: string, name: string, role?: string) => void;
+  onEditTaskDescription?: (wbs: string, role: string, description: string) => boolean | void;
   onImportTaskExcel?: (stageCode: string, phaseName: string, file: File) => Promise<void>;
   onRemoveCommercialPhase?: (stageCode: string) => void;
   onEditPhase: (index: number, patch: Partial<Phase>) => boolean | void;
@@ -172,6 +178,7 @@ export function QuotationPhaseWorkspace({
     : phases;
   const maxWeek = Math.max(0.5, ...displayPhases.map((phase) =>
     phase.startWeek + phase.durationWeeks - 1));
+  const roadmapWeeks = quotationRoadmapWeekTicks(maxWeek);
   const projectAllowsEdit = editable && Boolean(edt);
   const unmappedRoles = edt && draft?.aiPoc
     ? draft.aiPoc.proposal.roles.filter((role) => {
@@ -183,7 +190,7 @@ export function QuotationPhaseWorkspace({
   return (
     <Card className={styles.surface}>
       <div className={styles.head}>
-        <h2>Fases · Módulos</h2>
+        <h2><QuotationHelpLabel topic="phases">Fases · Módulos</QuotationHelpLabel></h2>
         <p>En semanas desde el inicio del proyecto</p>
       </div>
       {needsRoleMapping && (
@@ -201,7 +208,7 @@ export function QuotationPhaseWorkspace({
           aria-label="Fase 0 · Prospecto y levantamiento">
           <div className={styles.phaseHeader}>
             <span className={styles.phaseBadge}>Fase 0</span>
-            <strong>Prospecto y levantamiento</strong>
+            <strong><QuotationHelpLabel topic="phaseZero">Prospecto y levantamiento</QuotationHelpLabel></strong>
             <span className={styles.phaseReadOnly}>Solo lectura</span>
           </div>
           <output className={styles.historicalHours} aria-label="HH consumidas en Fase 0">
@@ -262,8 +269,8 @@ export function QuotationPhaseWorkspace({
               </div>
               <div className={styles.phaseFields}>
                 <label>Nombre del módulo
-                  <input value={visibleName} disabled={!editable} maxLength={300}
-                    onChange={(e) => editStage({ name: e.target.value })}/>
+                  <QuotationPhaseNameInput value={visibleName} disabled={!editable}
+                    onCommit={(name) => editStage({ name })}/>
                 </label>
                 <label>Semana de inicio
                   <QuotationWeekInput label={'Semana de inicio de fase ' + (index + 1)}
@@ -319,8 +326,11 @@ export function QuotationPhaseWorkspace({
                   {tasks.length > 0 && (
                     <div className={styles.tableScroll}>
                       <div className={styles.tasksHeader}>
-                        <span>Tarea</span><span>Equipo</span>
-                        <span>HH</span><span>Fija</span><span/>
+                        <QuotationHelpLabel topic="tasks">Tarea</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskDescription">Descripción detallada</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskTeam">Equipo</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="taskHours">HH</QuotationHelpLabel>
+                        <QuotationHelpLabel topic="fixed">Fija</QuotationHelpLabel><span/>
                       </div>
                       {tasks.map((task) => (
                         <div className={styles.taskRow} key={task.wbs + ':' + task.role}>
@@ -334,6 +344,13 @@ export function QuotationPhaseWorkspace({
                               if (name && name !== task.name)
                                 onEditTaskName?.(task.wbs, name, task.role);
                             }}/>
+                          <QuotationTaskDescriptionInput
+                            key={task.wbs + ':' + task.role + ':description'}
+                            label={'Descripción de ' + task.wbs + ' · ' + task.role}
+                            value={task.description}
+                            disabled={!editable || !onEditTaskDescription}
+                            onCommit={(description) =>
+                              onEditTaskDescription?.(task.wbs, task.role, description)}/>
                           <select className={styles.teamSelect} disabled={!editable || needsRoleMapping}
                             aria-label={'Equipo de ' + task.wbs + ' · ' + task.role}
                             value={task.teamId ?? ''}
@@ -348,17 +365,13 @@ export function QuotationPhaseWorkspace({
                               <option value={task.teamId}>{task.team} (no activo)</option>}
                           </select>
                           {editable && onEditTaskHours
-                            ? <input className={styles.editableHours} type="number"
-                                min="0.01" max="1000000" step="0.01"
+                            ? <QuotationNumericInput bare className={styles.editableHours}
+                                min={0.01} max={1000000} decimals={2}
                                 disabled={task.fixed}
                                 title={task.fixed ? 'Desmarca Fija para editar las HH.' : undefined}
-                                aria-label={'HH de ' + task.wbs + ' · ' + task.role}
+                                label={'HH de ' + task.wbs + ' · ' + task.role}
                                 value={task.hours}
-                                onChange={(e) => {
-                                  const next = Number(e.target.value);
-                                  if (Number.isFinite(next) && next > 0)
-                                    onEditTaskHours(task.wbs, task.role, next);
-                                }}/>
+                                onCommit={(hours) => onEditTaskHours(task.wbs, task.role, hours)}/>
                             : <div className={styles.readonlyInput + ' ' + styles.readonlyHours}>
                                 {hh(task.hours)}
                               </div>}
@@ -427,10 +440,33 @@ export function QuotationPhaseWorkspace({
       {displayPhases.length > 0 && (
         <section className={styles.roadmap} aria-labelledby="quotation-roadmap-title">
           <div className={styles.head}>
-            <h3 id="quotation-roadmap-title">Roadmap preliminar</h3>
+            <h3 id="quotation-roadmap-title">
+              <QuotationHelpLabel topic="relativeWeeks">Roadmap preliminar</QuotationHelpLabel>
+            </h3>
             <p>Las fechas se fijan con la fecha de inicio del proyecto</p>
           </div>
           <div className={styles.timeline}>
+            <div className={styles.timelineScroll} role="region"
+              aria-label="Roadmap preliminar por semanas" tabIndex={0}>
+              <div className={styles.timelineCanvas}>
+                <div className={styles.timelineHeader}>
+                  <span>Fase</span>
+                  <div className={styles.timelineAxis} role="group"
+                    aria-label="Semanas relativas del roadmap">
+                    {roadmapWeeks.map((week, index) => (
+                      <span key={week} className={styles.timelineTick}
+                        aria-label={'Semana ' + week}
+                        title={'Semana ' + week}
+                        style={{
+                          left: quotationRoadmapWeekOffset(week, maxWeek) + '%',
+                          transform: index === 0 ? 'none'
+                            : index === roadmapWeeks.length - 1 &&
+                              quotationRoadmapWeekOffset(week, maxWeek) > 91
+                              ? 'translateX(-100%)' : 'translateX(-50%)',
+                        }}>S{week}</span>
+                    ))}
+                  </div>
+                </div>
             {displayPhases.map((phase, index) => {
               const total = phase.teamHours.reduce((sum, row) => sum + row.hours, 0);
               const stage = edt?.stages?.find((item) => phase.name.startsWith(item.code + ' · ')) ??
@@ -442,6 +478,12 @@ export function QuotationPhaseWorkspace({
                   <div className={styles.timelineTrack}
                     aria-label={phase.name + ', semanas ' + phase.startWeek + ' a ' +
                       (phase.startWeek + phase.durationWeeks - 1)}>
+                    <div className={styles.timelineGrid} aria-hidden="true">
+                      {roadmapWeeks.filter((week) => week > 1).map((week) => (
+                        <span key={week}
+                          style={{ left: quotationRoadmapWeekOffset(week, maxWeek) + '%' }}/>
+                      ))}
+                    </div>
                     <div className={styles.timelineBar} style={{
                       left: ((phase.startWeek - 1) / maxWeek * 100) + '%',
                       width: (phase.durationWeeks / maxWeek * 100) + '%',
@@ -459,7 +501,8 @@ export function QuotationPhaseWorkspace({
                 </div>
               );
             })}
-            <div className={styles.axis}><span>Semana 1</span><span>Semana {maxWeek}</span></div>
+              </div>
+            </div>
           </div>
         </section>
       )}

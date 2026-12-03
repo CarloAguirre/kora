@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { quotationDraftDataSchema } from '@kora/contracts';
 import { QuotationTeamsWorkspace } from './QuotationTeamsWorkspace';
@@ -16,6 +16,9 @@ const handlers = {
   onEditMappedCollaborators: vi.fn(), onEditMappedDuration: vi.fn(),
   onEditTeamCapacity: vi.fn(),
 };
+// Cada test debe verificar únicamente sus propias mutaciones.
+beforeEach(() => vi.clearAllMocks());
+
 const team = (id: string) => ({
   teamId: id, collaborators: 2, unit: 'week' as const,
   duration: 2, hoursPerWeek: 40, dedicationPercent: 100,
@@ -62,6 +65,58 @@ const renderTeams = (draft: typeof manual, view: 'team' | 'phases' = 'team') =>
     view={view} {...handlers}/>);
 
 describe('Equipos · fuente visual prototipo HTML v5', () => {
+  it('ofrece ayuda contextual por columna sin suponer que el líder forma parte de toda dotación', () => {
+    renderTeams(mappedEdtDraft);
+    const people = screen.getByRole('button', { name: 'Ayuda: Número de colaboradores' });
+    fireEvent.focus(people);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('No añade automáticamente un líder');
+    fireEvent.blur(people);
+    expect(screen.getByRole('button', { name: 'Ayuda: HH semanales' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda: Dedicación porcentual' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ayuda: Horas del equipo' })).toBeInTheDocument();
+  });
+
+
+  it('admite Supr y escritura completa de colaboradores EDT antes de replanificar', () => {
+    handlers.onEditMappedCollaborators.mockClear();
+    renderTeams(mappedEdtDraft);
+    const input = screen.getByRole('textbox', { name: 'Colaboradores de Desarrollo' });
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input).toHaveValue('');
+    expect(handlers.onEditMappedCollaborators).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '12' } });
+    expect(handlers.onEditMappedCollaborators).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditMappedCollaborators).toHaveBeenCalledOnce();
+    expect(handlers.onEditMappedCollaborators).toHaveBeenCalledWith(dev, 12);
+  });
+
+  it('pospone el cambio de duración EDT hasta salir del campo', () => {
+    handlers.onEditMappedDuration.mockClear();
+    renderTeams(mappedEdtDraft);
+    const input = screen.getByRole('textbox', { name: 'Duración de Desarrollo' });
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '15' } });
+    expect(handlers.onEditMappedDuration).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditMappedDuration).toHaveBeenCalledOnce();
+    expect(handlers.onEditMappedDuration).toHaveBeenCalledWith(dev, 15);
+  });
+
+  it('permite añadir colaboradores a un equipo manual todavía inactivo sin botones spinner', () => {
+    handlers.onEditTeam.mockClear();
+    renderTeams(manual);
+    const input = screen.getByRole('textbox', { name: 'Colaboradores de QA' });
+    expect(input).toBeEnabled();
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '20' } });
+    expect(handlers.onEditTeam).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(handlers.onEditTeam).toHaveBeenCalledWith(qa, { collaborators: 20 });
+  });
+
   it('presenta un único switch continuo y conserva la EDT al alternarlo', () => {
     renderTeams(mappedEdtDraft, 'phases');
     const group = screen.getByRole('radiogroup', { name: 'Vista de equipos' });
@@ -78,20 +133,20 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
       if (!value) throw new Error('Falta clase Kora ' + name);
       return value;
     };
-    const duration = screen.getByRole('spinbutton', { name: 'Duración de Desarrollo' });
+    const duration = screen.getByRole('textbox', { name: 'Duración de Desarrollo' });
     const unit = screen.getByRole('combobox', { name: 'Unidad de Desarrollo' });
     expect(duration.parentElement).toHaveClass(requiredClass(textStyles.field, 'TextField.field'));
     expect(unit.parentElement).toHaveClass(requiredClass(selectStyles.field, 'Select.field'));
     expect(screen.getByRole('radiogroup', { name: 'Vista de equipos' }))
       .toHaveClass(requiredClass(segmentedStyles.group, 'SegmentedControl.group'));
     expect(screen.getByText('160')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Horas semanales de Desarrollo' }),
+    fireEvent.change(screen.getByRole('textbox', { name: 'Horas semanales de Desarrollo' }),
       { target: { value: '35' } });
-    fireEvent.blur(screen.getByRole('spinbutton', { name: 'Horas semanales de Desarrollo' }));
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Horas semanales de Desarrollo' }));
     expect(handlers.onEditTeamCapacity).toHaveBeenCalledWith(dev, 'hoursPerWeek', 35);
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Dedicación de Desarrollo' }),
+    fireEvent.change(screen.getByRole('textbox', { name: 'Dedicación de Desarrollo' }),
       { target: { value: '75' } });
-    fireEvent.blur(screen.getByRole('spinbutton', { name: 'Dedicación de Desarrollo' }));
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Dedicación de Desarrollo' }));
     expect(handlers.onEditTeamCapacity).toHaveBeenCalledWith(dev, 'dedicationPercent', 75);
   });
 
@@ -102,7 +157,7 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
     expect(screen.getByText('Dedicación real %')).toBeInTheDocument();
     expect(screen.getByLabelText('HH semanales reales de Desarrollo')).toHaveTextContent('10');
     expect(screen.getByLabelText('Dedicación real de Desarrollo')).toHaveTextContent('25%');
-    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue(40);
+    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue('40');
     expect(screen.queryByText('Configurar disponibilidad de Desarrollo')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Horas semanales de Desarrollo')).not.toBeInTheDocument();
     expect(handlers.onEditTeamCapacity).not.toHaveBeenCalled();
@@ -131,8 +186,8 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
       },
     });
     renderTeams(qaDraft);
-    expect(screen.getByLabelText('Horas totales de QA')).toHaveValue(150);
-    expect(screen.getByLabelText('Duración de QA')).toHaveValue(8);
+    expect(screen.getByLabelText('Horas totales de QA')).toHaveValue('150');
+    expect(screen.getByLabelText('Duración de QA')).toHaveValue('8');
     expect(screen.getByLabelText('HH semanales reales de QA')).toHaveTextContent('18,75');
     expect(screen.getByLabelText('Dedicación real de QA')).toHaveTextContent('46,88%');
     expect(handlers.onEditTeamCapacity).not.toHaveBeenCalled();
@@ -147,7 +202,7 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
     expect(screen.getByLabelText('HH semanales reales de Desarrollo')).toHaveTextContent('10');
     expect(screen.getByLabelText('Dedicación real de Desarrollo')).toHaveTextContent('25%');
     expect(screen.queryByText('Configurar disponibilidad de Desarrollo')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue(40);
+    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue('40');
   });
 
   it('en fases manuales permite editar jornada y dedicación sin un campo de ocupación', () => {
@@ -157,8 +212,8 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
         teamHours: [{ teamId: dev, hours: 120 }] }],
     });
     renderTeams(phases);
-    expect(screen.getByLabelText('Horas semanales de Desarrollo')).toHaveValue(40);
-    expect(screen.getByLabelText('Dedicación de Desarrollo')).toHaveValue(100);
+    expect(screen.getByLabelText('Horas semanales de Desarrollo')).toHaveValue('40');
+    expect(screen.getByLabelText('Dedicación de Desarrollo')).toHaveValue('100');
     expect(screen.queryByLabelText('Carga semanal media de Desarrollo')).not.toBeInTheDocument();
     expect(screen.getByText('120')).toBeInTheDocument();
   });
@@ -175,14 +230,15 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
   it('permite editar equipos aún no seleccionados en cotizaciones manuales', () => {
     renderTeams(manual);
     expect(screen.getByRole('checkbox', { name: 'Incluir QA' })).not.toBeChecked();
-    expect(screen.getByRole('spinbutton', { name: 'Colaboradores de QA' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: 'Colaboradores de QA' })).toBeEnabled();
     expect(screen.getByRole('combobox', { name: 'Unidad de QA' })).toBeEnabled();
-    expect(screen.getByRole('spinbutton', { name: 'Duración de QA' })).toBeEnabled();
-    expect(screen.getByRole('spinbutton', { name: 'Duración de QA' })).toHaveValue(1);
+    expect(screen.getByRole('textbox', { name: 'Duración de QA' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: 'Duración de QA' })).toHaveValue('1');
     expect(screen.getByText(/editar directamente sus campos para incorporarlo/)).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Duración de QA' }), {
-      target: { value: '3' },
-    });
+    const qaDuration = screen.getByRole('textbox', { name: 'Duración de QA' });
+    fireEvent.change(qaDuration, { target: { value: '3' } });
+    expect(handlers.onEditTeam).not.toHaveBeenCalled();
+    fireEvent.blur(qaDuration);
     expect(handlers.onEditTeam).toHaveBeenCalledWith(qa, { duration: 3 });
     fireEvent.change(screen.getByRole('combobox', { name: 'Unidad de QA' }), {
       target: { value: 'day' },
@@ -197,9 +253,9 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
   it('no habilita campos de equipos ausentes en una EDT IA', () => {
     renderTeams(mappedEdtDraft);
     expect(screen.getByRole('checkbox', { name: 'Incluir QA' })).toBeEnabled();
-    expect(screen.getByRole('spinbutton', { name: 'Colaboradores de QA' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Colaboradores de QA' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Unidad de QA' })).toBeDisabled();
-    expect(screen.getByRole('spinbutton', { name: 'Duración de QA' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Duración de QA' })).toBeDisabled();
     expect(screen.queryByText(/editar directamente sus campos para incorporarlo/))
       .not.toBeInTheDocument();
   });
@@ -212,9 +268,12 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
     expect(screen.getByText('Dedicación real %')).toBeInTheDocument();
     expect(screen.getByLabelText('Incluir Desarrollo')).toBeChecked();
     expect(screen.getByLabelText('Incluir QA')).not.toBeChecked();
-    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue(40);
+    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue('40');
     expect(screen.getByLabelText('Unidad de Desarrollo')).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Duración de Desarrollo'), { target: { value: '5' } });
+    const duration = screen.getByLabelText('Duración de Desarrollo');
+    fireEvent.change(duration, { target: { value: '5' } });
+    expect(handlers.onEditMappedDuration).not.toHaveBeenCalled();
+    fireEvent.blur(duration);
     expect(handlers.onEditMappedDuration).toHaveBeenCalledWith(dev, 5);
     expect(handlers.onEditTeam).not.toHaveBeenCalledWith(dev, { duration: 5 });
     expect(screen.queryByText('Desarrollador Backend')).not.toBeInTheDocument();
@@ -229,12 +288,14 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
   it('en Por fases y módulos agrupa HH en los equipos reales con tres columnas', () => {
     renderTeams(mappedEdtDraft, 'phases');
     expect(screen.getByText('Nº colab.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue(40);
+    expect(screen.getByLabelText('Horas totales de Desarrollo')).toHaveValue('40');
     expect(screen.queryByText('Unidad')).not.toBeInTheDocument();
     expect(screen.queryByText('Duración')).not.toBeInTheDocument();
     expect(screen.queryByText('Carga semanal por equipo')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Colaboradores de Desarrollo'),
-      { target: { value: '3' } });
+    const collaborators = screen.getByLabelText('Colaboradores de Desarrollo');
+    fireEvent.change(collaborators, { target: { value: '3' } });
+    expect(handlers.onEditMappedCollaborators).not.toHaveBeenCalled();
+    fireEvent.blur(collaborators);
     expect(handlers.onEditMappedCollaborators).toHaveBeenCalledWith(dev, 3);
   });
 
@@ -244,8 +305,10 @@ describe('Equipos · fuente visual prototipo HTML v5', () => {
     expect(screen.getByText('Desarrollador Backend')).toBeInTheDocument();
     expect(screen.getByText('40 HH propuestas')).toBeInTheDocument();
     expect(screen.queryByLabelText('Horas totales de Desarrollo')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Colaboradores de Desarrollador Backend'),
-      { target: { value: '3' } });
+    const orphanCollaborators = screen.getByLabelText('Colaboradores de Desarrollador Backend');
+    fireEvent.change(orphanCollaborators, { target: { value: '3' } });
+    expect(handlers.onEditRoleCollaborators).not.toHaveBeenCalled();
+    fireEvent.blur(orphanCollaborators);
     expect(handlers.onEditRoleCollaborators).toHaveBeenCalledWith('Desarrollador Backend', 3);
   });
 

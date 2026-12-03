@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { quotationVersionSchema, type QuotationDraftData } from '@kora/contracts';
 import { QuotationCommercialSummary } from './QuotationCommercialSummary';
 
@@ -43,6 +43,45 @@ const baseProps = {
 };
 
 describe('QuotationCommercialSummary · fidelidad comercial sin alterar el cálculo', () => {
+  it('no multiplica dos veces 50 % de dedicación en la vista previa manual', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft, mode: 'team', aiPoc: null, phaseZeroBillableHours: 0,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 1,
+        hoursPerWeek: 20, dedicationPercent: 50 }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5}/>);
+    // El servidor calcula 1 persona × 1 semana × 20 HH = 20 HH.
+    expect(screen.getByText('20')).toBeInTheDocument();
+    expect(screen.getByText('10 UF')).toBeInTheDocument();
+    expect(screen.getByText('11,9 UF')).toBeInTheDocument();
+  });
+
+
+  it('aclara horas cobrables, neto e impuesto sin cambiar cifras', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft,
+      mode: 'team',
+      phaseZeroBillableHours: 4,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 1,
+        hoursPerWeek: 40, dedicationPercent: 100 }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5} />);
+    const totalHelp = screen.getByRole('button', {
+      name: 'Ayuda: Horas totales del proyecto',
+    });
+    fireEvent.focus(totalHelp);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'HH futuras planificadas más HH aprobadas de Fase 0');
+    fireEvent.blur(totalHelp);
+    fireEvent.focus(screen.getByRole('button', { name: 'Ayuda: Importe neto' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('cobro único');
+    expect(screen.getByText('44')).toBeInTheDocument();
+    expect(screen.getByText('22 UF')).toBeInTheDocument();
+  });
+
+
   it('distingue HH de Gemini de las HH aún no distribuidas', () => {
     render(<QuotationCommercialSummary {...baseProps} draft={version.draft} />);
     expect(screen.getByText('Horas totales del proyecto')).toBeInTheDocument();
@@ -146,4 +185,22 @@ describe('QuotationCommercialSummary · fidelidad comercial sin alterar el cálc
     expect(screen.getByText('4 semanas · 2 fases')).toBeInTheDocument();
     expect(screen.getByText('50')).toBeInTheDocument();
   });
+  it('muestra HH nuevas de levantamiento pendientes de guardar sin alterar las HH futuras', () => {
+    const draft: QuotationDraftData = {
+      ...version.draft, mode: 'phases', phaseZeroBillableHours: 17,
+      teams: [{ teamId, collaborators: 1, unit: 'week', duration: 2,
+        hoursPerWeek: 40, dedicationPercent: 100 }],
+      phases: [{ name: 'Desarrollo', startWeek: 1, durationWeeks: 2,
+        teamHours: [{ teamId, hours: 80 }] }],
+    };
+    render(<QuotationCommercialSummary {...baseProps} draft={draft}
+      hourlyRate={0.5} dirty historicalSyncPending historicalHours={17} />);
+    expect(screen.getByText('97')).toBeInTheDocument();
+    expect(screen.getByText('17 HH')).toBeInTheDocument();
+    expect(screen.getByText('80 HH')).toBeInTheDocument();
+    expect(screen.getByText('48,5 UF')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Se actualizaron las HH aprobadas de levantamiento');
+  });
+
 });

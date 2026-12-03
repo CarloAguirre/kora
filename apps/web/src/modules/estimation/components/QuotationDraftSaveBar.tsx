@@ -7,12 +7,14 @@ import styles from './QuotationDraftSaveBar.module.css';
  * sin tapar el menú lateral ni alterar el layout compartido.
  */
 export function QuotationDraftSaveBar({
-  visible, dirty, saving, fromAi, onDiscard, onSave,
+  visible, dirty, saving, fromAi, discardable = true, onDiscard, onSave,
 }: {
   visible?: boolean;
   dirty: boolean;
   saving: boolean;
   fromAi: boolean;
+  /** Las HH aprobadas nuevas no pueden descartarse desde una cotización. */
+  discardable?: boolean;
   onDiscard: () => void;
   onSave: () => void;
 }) {
@@ -28,7 +30,9 @@ export function QuotationDraftSaveBar({
         </div>
       </div>
       <div className={styles.actions}>
-        <Button variant="outline" size="sm" disabled={saving} onClick={onDiscard}>
+        <Button variant="outline" size="sm" disabled={saving || !discardable}
+          title={!discardable ? 'Las HH aprobadas de levantamiento no se pueden descartar.' : undefined}
+          onClick={onDiscard}>
           Descartar cambios
         </Button>
         <Button variant="primary" size="sm" disabled={!dirty} loading={saving} onClick={onSave}>

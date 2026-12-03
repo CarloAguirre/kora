@@ -4,3 +4,8 @@
 /* Acciones del resumen de cotización v5, sin documentos ni paneles extra. */
 .v5Actions{display:grid;gap:8px;padding:5px 0 0;min-width:0}
 .v5Actions button{width:100%}
+
+/* Control de ayuda junto al traspaso, sin ensanchar el botón informativo. */
+.actionWithHelp{display:flex;align-items:center;gap:8px;min-width:0}
+.actionWithHelp>button{flex:1;min-width:0}
+.v5Actions .actionWithHelp button[aria-label^="Ayuda:"]{width:17px;flex:0 0 17px}

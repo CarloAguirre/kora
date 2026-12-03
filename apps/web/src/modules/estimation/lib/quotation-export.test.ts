@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { QuotationVersion } from '@kora/contracts';
 import { buildQuotationWorkbook, patchQuotationSlideXml, quotationClientBrief, quotationClientExclusions, quotationRepresentativeTeamActivities, quotationExportModel } from './quotation-export';
-import { patchStyledTableSheet, quotationCostRecurrenceLabel, quotationPaymentTriggerLabel } from './quotation-export-template';
+import { addQuotationExcelIdentityNames, patchStyledTableSheet, quotationCostRecurrenceLabel, quotationPaymentTriggerLabel } from './quotation-export-template';
+import { KORA_EDT_METADATA_NAMES, quotationExcelIdentity } from './quotation-excel-roundtrip-layout';
 
 const version = (patch: Record<string, unknown> = {}): QuotationVersion => ({
   id: 'v-a', quotationId: 'q-a', versionNumber: 1, name: 'Versión 1',
@@ -23,6 +24,24 @@ const context = (v = version()) => ({
 });
 
 describe('Exportación de cotizaciones · versión guardada', () => {
+  it('exporta HH manuales usando la jornada efectiva sin aplicar la dedicación dos veces', () => {
+    const quote = version({
+      totalHours: 20,
+      draft: {
+        ...version().draft,
+        mode: 'team',
+        teams: [{ teamId: 'dev', collaborators: 1,
+          unit: 'week', duration: 1, hoursPerWeek: 20, dedicationPercent: 50 }],
+      },
+    });
+    const book = buildQuotationWorkbook(context(quote));
+    expect(book.Sheets.Carga_Equipo?.G3?.v).toBe(20);
+    expect(book.Sheets.Carga_Equipo?.H3?.v).toBe(20);
+    expect(quotationExportModel(context(quote)).draft.teams[0]?.dedicationPercent)
+      .toBe(50);
+  });
+
+
   it('manual vacía exporta solamente hojas con datos reales, nunca plantillas Zurich', () => {
     const workbook = buildQuotationWorkbook(context());
     expect(workbook.SheetNames).toEqual(['Resumen', 'Carga_Equipo', 'Comercial']);
@@ -33,6 +52,64 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(workbook.SheetNames).not.toContain('Auditoria');
     expect(workbook.SheetNames).not.toContain('EDT_Detalle');
     expect(workbook.SheetNames).not.toContain('Plan_Diario');
+  });
+
+  it('exporta al Excel consolidado descripciones editadas por perfil, no los textos originales', () => {
+    const quote = version({
+      totalHours: 12,
+      draft: {
+        ...version().draft,
+        mode: 'phases',
+        edtTaskDescriptions: [{ wbs: 'T01.01', role: 'QA',
+          description: 'Pruebas de regresión y seguridad actualizadas.' }],
+        aiPoc: {
+          source: 'kdm_demo', answers: [], dynamicQuestions: [],
+          roleTeamIds: {},
+          proposal: {
+            projectId: '0777e456-fd76-445e-83f1-afc25061c101',
+            provider: 'gemini', sourceMode: 'poc_simulated',
+            documentsAnalyzed: 1, summary: 'Integración API',
+            roles: [
+              { role: 'Desarrollo', unit: 'week', duration: 1,
+                hoursPerUnit: 8, people: 1, totalHours: 8 },
+              { role: 'QA', unit: 'week', duration: 1,
+                hoursPerUnit: 4, people: 1, totalHours: 4 },
+            ],
+            totalHours: 12, assumptions: [], clarifyingQuestions: [],
+          },
+          edt: {
+            schemaVersion: 'kora.quotation.reference-edt.v2',
+            source: 'kdm_demo', provider: 'gemini',
+            totalHours: 12, reservePercent: 0, reserveHours: 0,
+            totalWithReserve: 12,
+            stages: [{ code: 'T01', name: 'API', startWeek: 1,
+              durationWeeks: 1, totalHours: 12 }],
+            modules: [{ name: 'API', totalHours: 12, tasks: [{
+              wbs: 'T01.01', name: 'Integrar API',
+              description: 'Descripción Gemini compartida', stageCode: 'T01',
+              role: 'Desarrollo', hours: 12,
+              roleEffort: [
+                { role: 'Desarrollo', hours: 8,
+                  taskDescription: 'Desarrollar endpoints REST.' },
+                { role: 'QA', hours: 4,
+                  taskDescription: 'Probar endpoints REST.' },
+              ],
+            }] }],
+          },
+        },
+      },
+    });
+    const model = quotationExportModel(context(quote));
+    expect(model.details.map((row) => row.description)).toEqual([
+      'Desarrollar endpoints REST.',
+      'Pruebas de regresión y seguridad actualizadas.',
+    ]);
+    const excel = buildQuotationWorkbook(context(quote));
+    expect(excel.Sheets.EDT_Detalle?.E3?.v).toBe('Desarrollar endpoints REST.');
+    expect(excel.Sheets.EDT_Detalle?.E4?.v)
+      .toBe('Pruebas de regresión y seguridad actualizadas.');
+    expect(excel.Sheets.EDT_Detalle?.H3?.v).toBe(8);
+    expect(excel.Sheets.EDT_Detalle?.H4?.v).toBe(4);
   });
 
   it('Excel separa HH futuras y Fase 0 dentro de las HH totales cobrables', () => {
@@ -652,6 +729,31 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(paragraphs[13]?.textContent).toBe('—');
   });
 
+  it('embedda metadatos de revisión en nombres definidos ocultos sin cambiar hojas o estilos', () => {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const xml = '<x:workbook xmlns:x="' + ns + '"><x:sheets>' +
+      '<x:sheet name="Resumen" sheetId="13"/>' +
+      '<x:sheet name="EDT_Detalle" sheetId="3"/>' +
+      '</x:sheets><x:definedNames><x:definedName name="OLD_PRINT">' +
+      'Resumen!$A$1</x:definedName></x:definedNames><x:calcPr/></x:workbook>';
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const identity = quotationExcelIdentity({ id: 'v-1', revision: 3 },
+      [{ wbs: 'T01.01', role: 'QA', stageCode: 'T01', module: 'Portal' }],
+      ['Resumen', 'EDT_Detalle']);
+    addQuotationExcelIdentityNames(doc, identity);
+    const names = Array.from(doc.getElementsByTagNameNS(ns, 'definedName'));
+    expect(names).toHaveLength(6);
+    expect(names.every((name) => name.getAttribute('hidden') === '1')).toBe(true);
+    expect(names.some((name) => name.getAttribute('name') === 'OLD_PRINT')).toBe(false);
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.versionId)?.textContent).toBe('"v-1"');
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.revision)?.textContent).toBe('"3"');
+    expect(names.find((name) => name.getAttribute('name') ===
+      KORA_EDT_METADATA_NAMES.sheets)?.textContent).toBe('"EDT_Detalle|Resumen"');
+    expect(doc.getElementsByTagNameNS(ns, 'sheet')).toHaveLength(2);
+  });
+
   it('mantiene estilos originales de encabezados y elimina datos Zurich en las hojas de EDT', () => {
     const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
     const xml = '<x:worksheet xmlns:x="' + ns + '"><x:sheetData>' +
@@ -673,6 +775,26 @@ describe('Exportación de cotizaciones · versión guardada', () => {
     expect(result.documentElement.textContent).toContain('Implementar UI');
     expect(result.documentElement.textContent).not.toContain('257');
     expect(result.getElementsByTagNameNS(ns, 'f')).toHaveLength(0);
+  });
+
+  it('amplía el rango OOXML al exportar más tareas que el ejemplo corporativo', () => {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const xml = '<x:worksheet xmlns:x="' + ns + '">' +
+      '<x:dimension ref="A1:P5"/><x:sheetData>' +
+      '<x:row r="1"><x:c r="A1" s="4"/></x:row>' +
+      '<x:row r="2"><x:c r="A2" s="10"/></x:row>' +
+      '<x:row r="4"><x:c r="A4" s="16"/></x:row>' +
+      '<x:row r="5"><x:c r="A5" s="24"/></x:row>' +
+      '</x:sheetData></x:worksheet>';
+    const result = new DOMParser().parseFromString(patchStyledTableSheet(xml, {
+      title: 'Proyecto', subtitle: 'Referencia Kora',
+      headers: ['WBS', 'HH base'],
+      data: Array.from({ length: 20 }, (_, i) => ['T01.' + (i + 1), i + 1]),
+    }), 'application/xml');
+    expect(result.getElementsByTagNameNS(ns, 'dimension')[0]?.getAttribute('ref'))
+      .toBe('A1:B24');
+    expect(Array.from(result.getElementsByTagNameNS(ns, 'row'))
+      .some((row) => row.getAttribute('r') === '24')).toBe(true);
   });
 
   it('permite reemplazar el estilo de fecha heredado de la fila de ejemplo', () => {

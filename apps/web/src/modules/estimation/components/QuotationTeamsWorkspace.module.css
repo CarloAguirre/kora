@@ -17,6 +17,7 @@
 .numberField input{font-size:var(--kora-text-xs);text-align:right;font-variant-numeric:tabular-nums}
 .unitField select{font-size:var(--kora-text-xs);min-width:0}
 .line .hoursInput{border-color:var(--kora-blue-200);color:var(--kora-navy)}
+.line .hoursInput[aria-invalid="true"]{border-color:var(--kora-danger)}
 .name{display:flex;align-items:center;gap:9px;min-width:0;font-size:12.5px}
 .name strong{font-weight:650;overflow-wrap:anywhere}
 .name input{width:14px;height:14px;accent-color:var(--kora-navy);flex:none}

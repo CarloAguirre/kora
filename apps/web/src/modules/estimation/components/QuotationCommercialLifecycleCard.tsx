@@ -7,19 +7,22 @@ import { useConfirmAction } from '@/shared/components/ui/useConfirmAction';
 import { QuotationApprovalDialog, QuotationTransferDialog } from './QuotationLifecycleDialogs';
 import { useQuotationActiveTeams, useQuotationLifecycle } from '../api/quotation.queries';
 import styles from './QuotationCommercialLifecycleCard.module.css';
+import { QuotationHelpLabel, QuotationHelpTooltip } from './QuotationHelpTooltip';
 import { quotationCommercialBlockers } from './quotation-commercial-blockers';
 
 /** Los estados comerciales de la versión no son los estados del proyecto.
  * Aceptar IA no toca el Roadmap; traspasar exige aprobación del cliente. */
 export function QuotationCommercialLifecycleCard({
-  project, quotation, version, canOperate, hasUnsavedChanges, embedded = false,
-  showAiAcceptance = true,
+  project, quotation, version, canOperate, hasUnsavedChanges, historicalHoursChanged = false,
+  embedded = false, showAiAcceptance = true,
 }: {
   project: ProjectDetail;
   quotation: ProjectQuotation | null;
   version: QuotationVersion;
   canOperate: boolean;
   hasUnsavedChanges: boolean;
+  /** Hay nuevas HH aprobadas desde el envío/aprobación: esta versión no se puede traspasar. */
+  historicalHoursChanged?: boolean;
   /** Renderizar acciones dentro del resumen comercial, sin una tarjeta anidada. */
   embedded?: boolean;
   /** La cabecera v5 ya ofrece aceptar IA; evita duplicar el botón lateral. */
@@ -44,7 +47,7 @@ export function QuotationCommercialLifecycleCard({
   const closed = Boolean(quotation?.transferredVersionId);
   const busy = actions.acceptAi.isPending || actions.markSent.isPending ||
     actions.approveClient.isPending || actions.transferApproved.isPending;
-  const mayAct = canOperate && !closed && !hasUnsavedChanges && !busy;
+  const mayAct = canOperate && !closed && !hasUnsavedChanges && !historicalHoursChanged && !busy;
   const proposalPending = version.origin === 'ai' && version.aiReviewStatus === 'pending';
   const demo = Boolean(version.draft.aiPoc);
   const planTotal = version.draft.paymentPlan.reduce((sum, row) => sum + row.percent, 0);
@@ -90,6 +93,10 @@ export function QuotationCommercialLifecycleCard({
   };
 
   const openApproval = () => {
+    if (historicalHoursChanged) {
+      toast.error('Las HH de levantamiento cambiaron desde el envío. Crea y aprueba una nueva versión.');
+      return;
+    }
     if (!ensureReadyForClient()) return;
     setTransferTiming(project.status === 'draft' ? 'now' : 'later');
     setApprovalOpen(true);
@@ -118,6 +125,10 @@ export function QuotationCommercialLifecycleCard({
   };
 
   const openTransfer = () => {
+    if (historicalHoursChanged) {
+      toast.error('El consumo aprobado cambió después de aprobar la cotización. Crea una nueva versión y solicita su aprobación.');
+      return;
+    }
     if (hasUnsavedChanges) {
       toast.error('Guarda los cambios de la cotización antes de traspasarla.');
       return;
@@ -141,6 +152,10 @@ export function QuotationCommercialLifecycleCard({
   };
 
   const transfer = async () => {
+    if (historicalHoursChanged) {
+      toast.error('No se puede traspasar un importe histórico modificado desde su aprobación.');
+      return;
+    }
     try {
       const result = await actions.transferApproved.mutateAsync({
         versionId: version.id, revision: transferRevision ?? version.revision,
@@ -178,7 +193,7 @@ export function QuotationCommercialLifecycleCard({
   const content = (
     <>
       <div className={styles.heading}>
-        <h2>Ciclo comercial de la cotización</h2>
+        <h2><QuotationHelpLabel topic="lifecycle">Ciclo comercial de la cotización</QuotationHelpLabel></h2>
         <span>{transferred ? 'Traspasada' :
           version.status === 'approved' ? 'Aprobada · traspaso pendiente' :
           version.status === 'sent' ? 'Enviada al cliente' : 'Borrador'}</span>
@@ -191,8 +206,11 @@ export function QuotationCommercialLifecycleCard({
         <div className={styles.action}>
           <div><strong>1. Revisión del agente IA</strong>
             <p>Confirma perfiles, HH y cualquier ajuste manual; guarda antes de aceptar.</p></div>
-          <Button disabled={!canOperate || busy}
-            onClick={() => void acceptAi()}>Aceptar propuesta IA</Button>
+          <div className={styles.actionWithHelp}>
+            <Button disabled={!canOperate || busy}
+              onClick={() => void acceptAi()}>Aceptar propuesta IA</Button>
+            <QuotationHelpTooltip topic="aiAcceptance"/>
+          </div>
         </div>
       )}
       {version.origin === 'ai' && version.aiReviewStatus === 'accepted' &&
@@ -214,7 +232,7 @@ export function QuotationCommercialLifecycleCard({
               cliente antes de aprobar directamente el borrador.
             </p>}</div>
 
-          <Button disabled={!canOperate || busy}
+          <Button disabled={!canOperate || busy || historicalHoursChanged}
             onClick={openApproval}>Registrar aprobación</Button>
         </div>
       )}
@@ -223,8 +241,11 @@ export function QuotationCommercialLifecycleCard({
           <div><strong>4. Traspaso pendiente</strong>
             <p>La versión aprobada permanece registrada. El proyecto todavía no ha recibido
               esta planificación.</p></div>
-          <Button disabled={!canOperate || busy}
-            onClick={openTransfer}>Traspasar ahora</Button>
+          <div className={styles.actionWithHelp}>
+            <Button disabled={!canOperate || busy || historicalHoursChanged}
+              onClick={openTransfer}>Traspasar ahora</Button>
+            <QuotationHelpTooltip topic="transfer"/>
+          </div>
         </div>}
       {transferred && <p className={styles.success}>
         Cotización cerrada y traspasada. Se registraron equipos, horas y plan de pagos.
@@ -232,6 +253,10 @@ export function QuotationCommercialLifecycleCard({
       {closed && !transferred && <p className={styles.helper}>Cotización cerrada tras el traspaso de otra versión. Consulta histórica.</p>}
       {hasUnsavedChanges && <p className={styles.warning}>
         Guarda los cambios del borrador antes de usar cualquier acción comercial.
+      </p>}
+      {historicalHoursChanged && !closed && <p role="alert" className={styles.warning}>
+        Se aprobaron o ajustaron nuevas HH de levantamiento después del envío o aprobación.
+        Esta versión conserva el importe aceptado: crea otra versión actualizada antes de aprobar o traspasar.
       </p>}
       {edtMismatch && <p className={styles.warning}>
         El desglose de tareas Gemini no coincide con las HH ajustadas.
@@ -248,18 +273,25 @@ export function QuotationCommercialLifecycleCard({
     return (
       <div className={styles.v5Actions}>
         {commercialDialogs}
+        {historicalHoursChanged && !closed && <p role="alert" className={styles.warning}>
+          Las HH aprobadas de Fase 0 cambiaron después del envío o aprobación.
+          Crea una nueva versión para actualizar y volver a aprobar el presupuesto antes del traspaso.
+        </p>}
         {!closed && version.status === 'draft' &&
           <Button variant="outline"
             disabled={!canOperate || busy}
             onClick={() => void markSent()}>Marcar como enviada al cliente</Button>}
         {!closed && (version.status === 'sent' || version.status === 'draft') &&
           <Button variant="secondary"
-            disabled={!canOperate || busy}
+            disabled={!canOperate || busy || historicalHoursChanged}
             onClick={openApproval}>Registrar aprobación del cliente</Button>}
         {!closed && version.status === 'approved' &&
-          <Button variant="secondary"
-            disabled={!canOperate || busy}
-            onClick={openTransfer}>Traspasar al proyecto</Button>}
+          <div className={styles.actionWithHelp}>
+            <Button variant="secondary"
+              disabled={!canOperate || busy || historicalHoursChanged}
+              onClick={openTransfer}>Traspasar al proyecto</Button>
+            <QuotationHelpTooltip topic="transfer"/>
+          </div>}
         {closed && <p className={styles.success}>Cotización aprobada y traspasada. Historial cerrado.</p>}
       </div>
     );

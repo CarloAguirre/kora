@@ -183,7 +183,7 @@ export function quotationRepresentativeTeamActivities(
   } else {
     for (const row of model.draft.teams) {
       const hours = row.collaborators * (row.unit === 'day' ? row.duration / 5 : row.duration) *
-        row.hoursPerWeek * row.dedicationPercent / 100;
+        row.hoursPerWeek;
       add(row.teamId, model.team(row.teamId), 'Actividades por definir en EDT', hours,
         teamOrder.get(row.teamId) ?? 999);
     }
@@ -294,10 +294,10 @@ export function buildQuotationWorkbook(context: QuotationExportContext): XLSX.Wo
           ? draft.phases.reduce((sum, phase) =>
             sum + (phase.teamHours.find((row) => row.teamId === entry.teamId)?.hours ?? 0), 0)
           : entry.collaborators * (entry.unit === 'day' ? entry.duration / 5 : entry.duration) *
-            entry.hoursPerWeek * entry.dedicationPercent / 100;
+            entry.hoursPerWeek;
       const capacity = entry.collaborators *
         (entry.unit === 'day' ? entry.duration / 5 : entry.duration) *
-        entry.hoursPerWeek * entry.dedicationPercent / 100;
+        entry.hoursPerWeek;
       return [team(entry.teamId), entry.collaborators, entry.unit === 'day' ? 'Días' : 'Semanas',
         entry.duration, entry.hoursPerWeek, entry.dedicationPercent,
         Math.round(capacity * 100) / 100, Math.round(hh * 100) / 100];
