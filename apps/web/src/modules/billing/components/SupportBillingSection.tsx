@@ -6,6 +6,7 @@ import {
   type SupportBillingKpiGroup,
   type SupportBillingRow,
   type SupportBillingRowSortField,
+  type SupportInvoiceRef,
 } from '@kora/contracts';
 import styles from './SupportBillingSection.module.css';
 import { KpiCard } from '@/shared/components/ui/KpiCard';
@@ -14,7 +15,9 @@ import { DEFAULT_PAGE_SIZE, Pagination } from '@/shared/components/ui/Pagination
 import { Tabs } from '@/shared/components/ui/Tabs';
 import { PeriodSelector } from '@/shared/components/ui/PeriodSelector';
 import { DataTable, type Column, type SortState } from '@/shared/components/ui/DataTable';
-import { TriangleAlertIcon } from '@/shared/components/icons/Icons';
+import { TrashIcon, TriangleAlertIcon } from '@/shared/components/icons/Icons';
+import { ConfirmActionDialog } from '@/shared/components/ui/ConfirmActionDialog';
+import { SupportInvoiceDocumentButton } from '@/modules/projects/components/SupportInvoiceDocumentButton';
 import {
   SupportInvoiceBillingStatusBadge,
   SupportInvoicePaymentStatusBadge,
@@ -27,6 +30,7 @@ import {
   useMarkSupportInvoicePaidFromBilling,
   useSupportBillingOverview,
   useSupportBillingRows,
+  useVoidSupportInvoiceFromBilling,
 } from '../api/billing.queries';
 import { Button } from '@/shared/components/ui/Button';
 import { useToast } from '@/shared/components/ui/Toast';
@@ -91,11 +95,13 @@ export function SupportBillingSection() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [issueRow, setIssueRow] = useState<SupportBillingRow | null>(null);
   const [payRow, setPayRow] = useState<SupportBillingRow | null>(null);
+  const [voidTarget, setVoidTarget] = useState<{ row: SupportBillingRow; invoice: SupportInvoiceRef } | null>(null);
   const toast = useToast();
   const { can } = usePermissions();
   const canManageBilling = can('billing:manage');
   const issueInvoice = useIssueSupportInvoiceFromBilling();
   const markPaid = useMarkSupportInvoicePaidFromBilling();
+  const voidInvoice = useVoidSupportInvoiceFromBilling();
 
   // Todo cambio de filtro, orden, período o tamaño vuelve a la página 1 — si no, se puede quedar parado en una página que ya no existe.
   const setFilter = (next: TypeFilter | ((prev: TypeFilter) => TypeFilter)) => {
@@ -179,17 +185,41 @@ export function SupportBillingSection() {
       header: '',
       align: 'right',
       render: (r) => {
-        if (!canManageBilling) return null;
         const hasUnpaid = r.invoices.some((invoice) => invoice.paymentStatus !== 'paid');
-        // Un mes "facturado parcial" admite las dos cosas: registrar las facturas que faltan y pagar las ya emitidas.
+        // Con el mes dividido en varias facturas, cada botón lleva su folio para saber a cuál apunta.
+        const showFolio = r.invoices.length > 1;
+        // Mismas opciones que en Proyectos, salvo las que soporte no tiene: editar la factura y el comprobante de pago.
         return (
           <span className={styles.rowActions}>
-            {r.canInvoice && (
+            {r.invoices.map((invoice) => (
+              <span key={invoice.id} className={styles.invoiceActions}>
+                <SupportInvoiceDocumentButton
+                  invoiceId={invoice.id}
+                  hasAttachment={invoice.hasAttachment}
+                  canManageBilling={canManageBilling}
+                  folio={showFolio ? invoice.folio : undefined}
+                />
+                {/* Solo facturas sin pagar: lo mismo que exige la API al anular. */}
+                {canManageBilling && invoice.paymentStatus !== 'paid' && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setVoidTarget({ row: r, invoice })}
+                    aria-label={`Borrar factura folio ${invoice.folio}`}
+                    title={`Borrar factura folio ${invoice.folio}`}
+                  >
+                    <TrashIcon size={16} />
+                  </Button>
+                )}
+              </span>
+            ))}
+            {/* Un mes "facturado parcial" admite las dos cosas: registrar las facturas que faltan y pagar las ya emitidas. */}
+            {canManageBilling && r.canInvoice && (
               <Button size="sm" onClick={() => setIssueRow(r)}>
                 Registrar factura
               </Button>
             )}
-            {hasUnpaid && (
+            {canManageBilling && hasUnpaid && (
               <Button size="sm" variant={r.canInvoice ? 'outline' : 'primary'} onClick={() => setPayRow(r)}>
                 Marcar como pagado
               </Button>
@@ -332,6 +362,28 @@ export function SupportBillingSection() {
           await markPaid.mutateAsync({ invoiceId, input });
           toast.success('Se registró el pago.');
         }}
+      />
+      <ConfirmActionDialog
+        open={voidTarget !== null}
+        title="Borrar factura"
+        description={
+          voidTarget
+            ? `Se borrará la factura folio ${voidTarget.invoice.folio} de ${voidTarget.row.planName} · ${selectedPeriodLabel} (${formatMoney(voidTarget.invoice.amountUf, voidTarget.row.currency)})${voidTarget.invoice.hasAttachment ? ', junto con su PDF' : ''}. ${
+                voidTarget.row.invoices.length > 1
+                  ? 'Las demás facturas del mes se mantienen y este monto vuelve a quedar por facturar.'
+                  : 'El mes vuelve a quedar por facturar para registrarlo de nuevo.'
+              }`
+            : ''
+        }
+        warning="Kora no emite la factura: anula también el documento en el sistema de facturación."
+        confirmLabel="Borrar factura"
+        destructive
+        onConfirm={async () => {
+          if (!voidTarget) return;
+          await voidInvoice.mutateAsync(voidTarget.invoice.id);
+          toast.success(`Se borró la factura folio ${voidTarget.invoice.folio}.`);
+        }}
+        onClose={() => setVoidTarget(null)}
       />
 
       {rowsPage && (

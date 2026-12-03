@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ListSupportBillingRowsQuery, SupportBillingRow } from '@kora/contracts';
 import { SupportBillingSection } from './SupportBillingSection';
@@ -8,12 +8,19 @@ const mockUseSupportBillingRows = vi.hoisted(() => vi.fn());
 const mockUseSupportBillingOverview = vi.hoisted(() => vi.fn());
 const mockCanManageBilling = vi.hoisted(() => vi.fn());
 const mockIssueDialog = vi.hoisted(() => vi.fn());
+const mockVoidInvoice = vi.hoisted(() => vi.fn());
 
 vi.mock('../api/billing.queries', () => ({
   useSupportBillingOverview: mockUseSupportBillingOverview,
   useSupportBillingRows: mockUseSupportBillingRows,
   useIssueSupportInvoiceFromBilling: () => ({ mutateAsync: vi.fn() }),
   useMarkSupportInvoicePaidFromBilling: () => ({ mutateAsync: vi.fn() }),
+  useVoidSupportInvoiceFromBilling: () => ({ mutateAsync: mockVoidInvoice }),
+}));
+vi.mock('@/modules/projects/components/SupportInvoiceDocumentButton', () => ({
+  SupportInvoiceDocumentButton: ({ hasAttachment, folio }: { hasAttachment?: boolean; folio?: string }) => (
+    <button type="button">{`${hasAttachment ? 'Ver factura' : 'Subir documento'}${folio ? ` ${folio}` : ''}`}</button>
+  ),
 }));
 
 vi.mock('@/modules/auth/hooks/usePermissions', () => ({
@@ -128,5 +135,35 @@ describe('Facturación de Soporte: período visible e historial por contrato', (
     expect(history).toHaveAttribute('href', '/soporte/b5b1c217-8585-43f4-b491-8ac94346ef93');
     expect(history).toHaveTextContent('Ver facturas');
     expect(within(table).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('ofrece el PDF de cada factura y borrar solo las que no están pagadas', async () => {
+    mockCanManageBilling.mockReturnValue(true);
+    mockVoidInvoice.mockReset();
+    mockVoidInvoice.mockResolvedValue(undefined);
+    mockUseSupportBillingRows.mockImplementation(() => ({
+      data: {
+        items: [{
+          ...sampleRow,
+          billingStatus: 'invoiced',
+          invoices: [
+            { id: '0d6c8f7e-1b7a-4f4e-9a55-0c1f9f1c2a01', folio: '101', amountUf: 4, paymentStatus: 'paid', hasAttachment: true },
+            { id: '0d6c8f7e-1b7a-4f4e-9a55-0c1f9f1c2a02', folio: '102', amountUf: 3.1, paymentStatus: 'pending', hasAttachment: false },
+          ],
+        }],
+        page: 1, pageCount: 1, pageSize: 20, total: 1,
+      },
+      isLoading: false,
+      error: null,
+    }));
+    show();
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('button', { name: 'Ver factura 101' })).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Subir documento 102' })).toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: 'Borrar factura folio 101' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Borrar factura folio 102' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Borrar factura' }));
+    await waitFor(() => expect(mockVoidInvoice).toHaveBeenCalledWith('0d6c8f7e-1b7a-4f4e-9a55-0c1f9f1c2a02'));
   });
 });

@@ -149,6 +149,14 @@
 .rowActions {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--kora-space-2);
+}
+
+/* PDF y "Borrar factura" de una misma factura van juntos — con el mes dividido, cada par apunta a un folio. */
+.invoiceActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kora-space-1);
 }

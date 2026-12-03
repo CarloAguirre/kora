@@ -119,7 +119,11 @@ export function useUploadSupportInvoiceAttachment() {
   return useMutation({
     mutationFn: ({ invoiceId, file }: { invoiceId: string; file: File }) =>
       supportPlanApi.uploadInvoiceAttachment(invoiceId, file),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: supportPlanKeys.details() }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: supportPlanKeys.details() });
+      // Las filas de Facturación muestran "Ver factura" / "Subir documento" según el PDF.
+      void queryClient.invalidateQueries({ queryKey: ['billing'] });
+    },
   });
 }
 

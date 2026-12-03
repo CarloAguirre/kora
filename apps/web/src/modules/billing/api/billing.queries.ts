@@ -32,6 +32,15 @@ export function useMarkSupportInvoicePaidFromBilling() {
   });
 }
 
+/** "Borrar factura" desde el panel — el período (o su saldo) vuelve a quedar por facturar. */
+export function useVoidSupportInvoiceFromBilling() {
+  const invalidate = useInvalidateBilling();
+  return useMutation({
+    mutationFn: (invoiceId: string) => supportPlanApi.voidInvoice(invoiceId),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export function useSupportBillingOverview(period: string) {
   return useQuery({
     queryKey: billingKeys.overview(period),
