@@ -213,3 +213,53 @@ describe('ClientProjectDetailPage — botonera recordada', () => {
     expect(screen.getByRole('button', { name: 'Ocultar Horas y avance' })).toBeInTheDocument();
   });
 });
+
+describe('ClientProjectDetailPage — Roadmap por fases', () => {
+  it('oculta la hoja de ruta por etapas sin ocultar el cronograma ni sus hitos', () => {
+    renderPage(buildProject({
+      modules: [{
+        id: 'phase-1',
+        name: 'Implementación',
+        initialStage: 'discovery',
+        currentStage: 'closed',
+        estimatedHours: 20,
+        estimatedStartDate: '2026-10-01',
+        estimatedEndDate: '2026-10-31',
+        blockerCount: 0,
+        progress: {
+          actual: 100, expected: 100, estimatedByCount: false,
+          scopes: { diseno: null, desarrollo: 100, qa: null, revision_cliente: null },
+        },
+        segments: [{
+          id: 'segment-1', teamId: 'team-1', teamName: 'Desarrollo',
+          name: 'Bloque de integración', startDate: '2026-10-01',
+          endDate: '2026-10-31', estimatedHours: 20, members: [],
+        }],
+        tasks: [{
+          id: 'task-1', teamId: 'team-1', teamName: 'Desarrollo',
+          assigneeUserId: null, assigneeName: null,
+          segmentId: 'segment-1', segmentName: 'Bloque de integración',
+          name: 'Validar integración', description: null,
+          startDate: '2026-10-01', date: '2026-10-15', estimatedHours: 20,
+          status: 'done', scope: 'desarrollo',
+          completedAt: '2026-10-15T12:00:00Z', rejectionReason: null,
+        }],
+        deliveries: [{
+          id: 'delivery-1', teamId: 'team-1', teamName: 'Desarrollo',
+          assigneeUserId: null, assigneeName: null,
+          segmentId: 'segment-1', segmentName: 'Bloque de integración',
+          name: 'Entrega de integración', description: null,
+          estimatedDate: '2026-10-31', status: 'approved',
+          createdAt: '2026-10-01T12:00:00Z', rejectionReason: null, canManage: false,
+        }],
+      }],
+    }));
+
+    expect(screen.queryByText('Hoja de ruta', { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Roadmap por Fases' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /Zoom del cronograma/ })).toBeInTheDocument();
+    expect(screen.getByTitle(/DEV · Bloque de integración/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ver tarea Validar integración: Terminada/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ver entrega .*Entrega de integración/ })).toBeInTheDocument();
+  });
+});
