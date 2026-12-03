@@ -29,7 +29,6 @@ import {
 } from '@/shared/components/icons/Icons';
 import { useProjectDetail } from '@/modules/projects/api/projects.queries';
 import { useHourEntriesList } from '@/modules/hours/api/hours.queries';
-import { PhaseProgressBar } from '../components/PhaseProgressBar';
 import { PhaseRoadmap } from '../components/PhaseRoadmap';
 import { ProjectBillingCard } from '../components/ProjectBillingCard';
 import { ProjectBusinessImpact } from '../components/ProjectBusinessImpact';
@@ -450,15 +449,7 @@ export function ClientProjectDetailPage({
             <h3 className={styles.sectionTitle}>Roadmap por Fases</h3>
             <span className={styles.sectionCaption}>Vista por semana de diseño, desarrollo, QA y aprobación por fase</span>
           </div>
-          {/* La "Hoja de ruta" de cada fase va dentro de su tarjeta, igual que en el Roadmap interno.
-              `roadmap` y `phaseRoadmap.phases` salen de `project.modules` en el mismo orden. */}
-          <PhaseRoadmap
-            phaseRoadmap={project.phaseRoadmap}
-            renderPhaseExtras={(phase) => {
-              const roadmapPhase = project.roadmap[project.phaseRoadmap.phases.indexOf(phase)];
-              return roadmapPhase ? <PhaseProgressBar phase={roadmapPhase} embedded /> : null;
-            }}
-          />
+          <PhaseRoadmap phaseRoadmap={project.phaseRoadmap} />
         </section>
         )}
 
